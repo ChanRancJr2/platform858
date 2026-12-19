@@ -49,12 +49,12 @@ def test_online_execution_is_disabled():
 def test_reject_misconfiguration(monkeypatch, variable, value):
     monkeypatch.setenv(variable, value)
     with pytest.raises(RuntimeError, match=variable) as error:
-        render(command.upgrade, "head")
+        render(command.upgrade, "0002")
     assert "private-value" not in str(error.value)
 
 
 def test_empty_database_preview():
-    sql, statements = render(command.upgrade, "head")
+    sql, statements = render(command.upgrade, "0002")
     assert sql.index("LOCK TABLE public.platform858_revision") < sql.index("WHERE version_num = '0000'")
     assert "SET LOCAL search_path = p032_v1, pg_catalog, pg_temp;" in sql
     tables = [s.relation.relname for s in statements if isinstance(s, ast.CreateStmt)]
@@ -86,7 +86,7 @@ def test_quarantine_restore_and_refuse_destructive_downgrade():
         command.upgrade(config("restore=held"), "head", sql=True)
 
 
-def check_dependencies(statements):
+def check_dependencies(statements, expected=50):
     """Check only the column and key forms used by this PostgreSQL revision."""
     types, unique = {}, {}
     foreign_keys = 0
@@ -125,11 +125,11 @@ def check_dependencies(statements):
             assert parent in unique, f"{name} references missing parent {parent}"
             assert target in unique[parent], f"{parent}{target} lacks a unique key"
             assert [types[name][k] for k in local] == [types[parent][k] for k in target]
-    assert foreign_keys == 50
+    assert foreign_keys == expected
 
 
 def test_dependencies_and_broken_parent():
-    sql, statements = render(command.upgrade, "head")
+    sql, statements = render(command.upgrade, "0002")
     check_dependencies(statements)
     broken = sql.replace("REFERENCES task_step(id)", "REFERENCES absent_step(id)")
     with pytest.raises(AssertionError, match="missing parent absent_step"):
@@ -150,7 +150,7 @@ def test_permit_preserving_downgrade():
 
 
 def test_index_contracts():
-    _, statements = render(command.upgrade, "head")
+    _, statements = render(command.upgrade, "0002")
     indexes = [stmt for stmt in statements if isinstance(stmt, ast.IndexStmt)]
     assert len(indexes) == 6
     assert {
@@ -171,3 +171,13 @@ def test_index_contracts():
             "grant_identity", False, ("scope_id", "base_rev", "grant_id"), None,
         ),
     }
+
+
+def test_impact_schema():
+    up, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=122)
+    assert "fk_non_delivery" in up and "ix_use_scope" in up
+    down, _ = render(command.downgrade, "0003:0002")
+    restore, _ = render(command.upgrade, "0002:0003", "restore=held")
+    assert down.count("SET SCHEMA p05_impact_held") == 23
+    assert restore.count("SET SCHEMA p032_v1") == 23
