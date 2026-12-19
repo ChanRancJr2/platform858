@@ -62,3 +62,30 @@ async def test_no_public_docs_or_workspace_files(client):
     for path in ("/docs", "/openapi.json", "/context/当前任务.md", "/api/v1/workbench"):
         response = await client.get(path)
         assert response.status_code == 404
+
+
+def test_no_rehearsal_access_in_local_mode(monkeypatch):
+    monkeypatch.setenv("APP858_ENV", "local")
+    with pytest.raises(RuntimeError, match="test-only"):
+        create_app(task_access=object())
+
+
+@pytest.mark.anyio
+async def test_request_fails_closed_on_session_store_error(capsys):
+    from secrets import token_urlsafe
+    from unittest.mock import Mock
+
+    from sqlalchemy.exc import OperationalError
+
+    from app.snapshots import COOKIE, TaskAccess
+
+    engine = Mock()
+    engine.begin.side_effect = OperationalError("do-not-expose", {}, RuntimeError())
+    access = TaskAccess(engine, {}, None)
+    transport = httpx.ASGITransport(app=create_app(task_access=access))
+    async with httpx.AsyncClient(transport=transport, base_url="https://lab.test") as client:
+        client.cookies.set(COOKIE, token_urlsafe(32))
+        result = await client.get("/api/v1/tasks/opaque")
+    assert result.status_code == 503
+    assert result.json()["error"]["code"] == "UNAVAILABLE"
+    assert "do-not-expose" not in result.text + capsys.readouterr().err

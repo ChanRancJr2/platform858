@@ -10,16 +10,22 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .snapshots import TaskAccess, task_router
+
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
-def create_app() -> FastAPI:
+def create_app(*, task_access: TaskAccess | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
+    if task_access is not None:
+        if os.getenv("APP858_ENV") != "test":
+            raise RuntimeError("task rehearsal is test-only")
+        app.include_router(task_router(task_access))
 
     @app.middleware("http")
     async def trace_request(request: Request, call_next):

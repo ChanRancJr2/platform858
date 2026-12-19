@@ -10,10 +10,12 @@ import time
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from queue import Queue
 from uuid import uuid4
 
+import httpx
 import psycopg
 import pytest
 from alembic import command
@@ -22,6 +24,8 @@ from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.claims import AcceptedTask, GrantBasis, claim, finish
+from app.main import create_app
+from app.snapshots import COOKIE, TaskAccess
 
 IMAGE = "postgres:17.11-alpine"
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,7 +152,8 @@ def sample(migrated):
              "proof receipt grant recovery task account_scope role member role_key group_key "
              "operation audit input_id step")
     data = {key: uuid4() for key in names.split()}
-    data["digest"] = str(uuid4())
+    token = secrets.token_urlsafe(32)
+    data["digest"] = sha256(token.encode("ascii")).hexdigest()
     fixture = Path(__file__).with_name("claim_fixtures.sql").read_text(encoding="utf-8")
     with migrated.begin() as conn:
         for sql in fixture.split(";"):
@@ -163,12 +168,21 @@ def sample(migrated):
         data["task"], data["step"], data["grant"], data["input_id"], data["account"],
         data["person"], data["org"], data["issued_ref"], basis,
     )
-    return task, data
+    return task, data, token
+
+
+def wait_for_blocker(holder, started):
+    pid = started.get(timeout=5)
+    deadline = time.monotonic() + 5
+    blocked = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
+    while not holder.scalar(blocked, {"pid": pid}):
+        assert time.monotonic() < deadline, "expected lock wait was never observed"
+        time.sleep(0.02)
 
 
 @pytest.mark.parametrize("commit_first", [True, False], ids=["commit", "rollback"])
 def test_contending_workers(migrated, sample, commit_first):
-    task, data = sample
+    task, data, _ = sample
     recovery, a7, a8 = data["recovery"], uuid4(), uuid4()
     started = Queue()
 
@@ -183,12 +197,7 @@ def test_contending_workers(migrated, sample, commit_first):
             tx = first.begin()
             assert claim(first, task, recovery, a7, revision=1)
             second = pool.submit(competing_claim)
-            pid = started.get(timeout=5)
-            deadline = time.monotonic() + 5
-            while not first.scalar(text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))"),
-                                   {"pid": pid}):
-                assert time.monotonic() < deadline, "worker B never waited for worker A"
-                time.sleep(0.02)
+            wait_for_blocker(first, started)
             if commit_first:
                 tx.commit()
             else:
@@ -203,7 +212,7 @@ def test_contending_workers(migrated, sample, commit_first):
 
 
 def test_unique_writer_and_late_completion(migrated, sample):
-    task, data = sample
+    task, data, _ = sample
     recovery, a7, a8 = data["recovery"], uuid4(), uuid4()
     with migrated.begin() as conn:
         assert claim(conn, task, recovery, a7, 1)
@@ -232,7 +241,7 @@ def test_unique_writer_and_late_completion(migrated, sample):
 
 @pytest.mark.parametrize("change", ["logout", "regrant", "missing", "revoked", "expired"])
 def test_authorization_at_completion(migrated, sample, change):
-    task, data = sample
+    task, data, _ = sample
     attempt = uuid4()
     with migrated.begin() as conn:
         assert claim(conn, task, data["recovery"], attempt, 1)
@@ -265,7 +274,7 @@ def test_authorization_at_completion(migrated, sample, change):
 
 
 def test_wrong_scope_and_read_only_role(migrated, sample):
-    task, data = sample
+    task, data, _ = sample
     with migrated.begin() as conn:
         assert not claim(conn, replace(task, org=uuid4()), data["recovery"], uuid4(), 1)
         conn.execute(text("CREATE ROLE lab_reader NOLOGIN"))
@@ -277,3 +286,85 @@ def test_wrong_scope_and_read_only_role(migrated, sample):
         conn.execute(text("UPDATE p032_v1.task SET status='running' WHERE id=:task"), data)
     assert error.value.orig.sqlstate == "42501"
     print("reader write denied 42501")
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change,expected", [
+    ("logout", 401), ("epoch", 401), ("idle_timeout", 401), ("membership", 404),
+])
+async def test_snapshot_current_access(migrated, sample, change, expected, capsys):
+    task, data, token = sample
+    access = TaskAccess(migrated, {task.task: task}, data["recovery"])
+    transport = httpx.ASGITransport(app=create_app(task_access=access))
+    path = f"/api/v1/tasks/{task.task}"
+    async with httpx.AsyncClient(transport=transport, base_url="https://lab.test") as client:
+        denied = await client.get(path, params={"account": str(task.account), "role": "admin"})
+        assert denied.status_code == 401
+        client.cookies.set(COOKIE, token)
+        snapshot = await client.get(path)
+        assert snapshot.status_code == 200
+        assert snapshot.headers["cache-control"] == "no-store"
+        assert snapshot.json()["request_id"] == snapshot.headers["x-request-id"]
+        assert snapshot.json()["input_ref"] == {"id": str(task.input_id), "version": 1}
+        assert snapshot.json()["state"] == "queued"
+        absent = await client.get(f"/api/v1/tasks/{uuid4()}")
+        assert absent.status_code == 404
+        with migrated.begin() as conn:
+            assert claim(conn, task, data["recovery"], uuid4(), 1)
+        running = await client.get(path)
+        assert (running.json()["state"], running.json()["revision"]) == ("running", 2)
+        changes = {
+            "logout": "UPDATE p032_v1.web_session SET revoked_at=now() WHERE id=:session",
+            "epoch": "UPDATE p032_v1.account SET session_epoch=session_epoch+1 WHERE id=:account",
+            "idle_timeout": """UPDATE p032_v1.web_session SET created_at=now()-interval '2 hours',
+                               idle_until=now()-interval '1 hour' WHERE id=:session""",
+            "membership": "UPDATE p032_v1.identity_scope SET current_rev=NULL WHERE id=:member",
+        }
+        with migrated.begin() as conn:
+            conn.execute(text(changes[change]), data)
+        replay = await client.get(path)
+        assert replay.status_code == expected
+        if expected == 404:
+            assert replay.json()["error"] == absent.json()["error"]
+        assert set(replay.json()) == {"request_id", "error"}
+        assert str(task.task) not in replay.text
+    logs = capsys.readouterr().err
+    assert token not in logs and data["digest"] not in logs and str(task.account) not in logs
+    print("GET task", change, "status:", expected)
+
+
+def test_reject_autocommit(migrated, sample):
+    task, data, _ = sample
+    with migrated.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        with conn.begin(), pytest.raises(RuntimeError, match="autocommit"):
+            claim(conn, task, data["recovery"], uuid4(), 1)
+
+
+def test_revocation_while_waiting(migrated, sample):
+    task, data, _ = sample
+    started = Queue()
+
+    def worker():
+        with migrated.begin() as other:
+            other.execute(text("SET LOCAL lock_timeout = '12s'"))
+            started.put(other.scalar(text("SELECT pg_backend_pid()")))
+            return claim(other, task, data["recovery"], uuid4(), 1)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with migrated.begin() as admin:
+            admin.execute(text("""
+                INSERT INTO p032_v1.identity_decision VALUES
+                (:role, 2, 1, false, now(), NULL, :person, :permission, now())
+            """), data)
+            admin.execute(text("UPDATE p032_v1.identity_scope SET current_rev=2 WHERE id=:role"), data)
+            blocked = pool.submit(worker)
+            wait_for_blocker(admin, started)
+        assert not blocked.result(timeout=6)
+    with migrated.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM p032_v1.attempt WHERE step_id=:step"), data) == 0
+    print("revocation committed during lock wait: zero attempts")

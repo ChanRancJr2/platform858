@@ -28,10 +28,10 @@ class AcceptedTask:
     basis: frozenset[GrantBasis]
 
 
-def _lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID) -> bool:
+def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, read_only=False) -> bool:
     if not conn.in_transaction() or conn.get_isolation_level() != "READ COMMITTED":
         raise RuntimeError("a READ COMMITTED transaction is required")
-    if conn.get_execution_options().get("isolation_level") == "AUTOCOMMIT":
+    if conn.connection.driver_connection.autocommit:
         raise RuntimeError("autocommit is not supported")
 
     scope_ids = {basis.scope_id for basis in task.basis}
@@ -49,10 +49,11 @@ def _lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID) -> bo
     """), params).all()
     if set(locked) != scope_ids:
         return False
+    mode = "FOR SHARE" if read_only else "FOR UPDATE"
     for statement in (
         "SELECT id FROM p032_v1.task_grant WHERE id = :grant FOR SHARE",
-        "SELECT id FROM p032_v1.task WHERE id = :task AND grant_id = :grant FOR UPDATE",
-        "SELECT id FROM p032_v1.task_step WHERE id = :step AND task_id = :task FOR UPDATE",
+        "SELECT id FROM p032_v1.task WHERE id = :task AND grant_id = :grant " + mode,
+        "SELECT id FROM p032_v1.task_step WHERE id = :step AND task_id = :task " + mode,
     ):
         if conn.scalar(text(statement), params) is None:
             return False
@@ -95,7 +96,7 @@ def _lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID) -> bo
 
 def claim(conn: Connection, task: AcceptedTask, recovery: UUID, attempt: UUID, revision: int) -> bool:
     """Reserve the writer. The caller must commit before dispatching any work."""
-    if not _lock_authorized(conn, task, recovery):
+    if not lock_authorized(conn, task, recovery):
         return False
     params = dict(task=task.task, step=task.step, recovery=recovery, attempt=attempt, rev=revision)
     updated = conn.execute(text("""
@@ -116,7 +117,7 @@ def claim(conn: Connection, task: AcceptedTask, recovery: UUID, attempt: UUID, r
 
 def finish(conn: Connection, task: AcceptedTask, recovery: UUID, attempt: UUID, revision: int) -> bool:
     """Only finish a current, authorized rehearsal. No model output is published."""
-    if not _lock_authorized(conn, task, recovery):
+    if not lock_authorized(conn, task, recovery):
         return False
     changed = conn.execute(text("""
         WITH released AS (
