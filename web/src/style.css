@@ -1,0 +1,46 @@
+:root { color: #172e3c; background: #f6f8fa; font: 16px "Segoe UI","Microsoft YaHei",sans-serif; }
+* { box-sizing: border-box; }
+body, h1, h2, h3, p { margin: 0; }
+.wrap { width: min(960px, 90%); margin-inline: auto; }
+.bar, strong, button { display: flex; align-items: center; }
+.bar { justify-content: space-between; }
+header { background: white; border-bottom: 1px solid #e0e6eb; }
+header .bar { height: 76px; }
+strong { font-size: 23px; gap: 10px; }
+strong span { font-size: 16px; }
+small { border: 1px solid #cedbdc; border-radius: 6px; padding: 5px 10px; color: #456263; }
+main { padding: 54px 0; }
+h1 { font-size: 30px; }
+button { border: 1px solid #c8d6db; background: white; color: #163e4b; border-radius: 9px; padding: 10px 16px; font-family: inherit; font-size: 14px; font-weight: 600; gap: 9px; cursor: pointer; }
+button:hover { background: #eaf5f3; }
+button:disabled { opacity: .65; cursor: progress; }
+.banner { margin: 26px 0 40px; padding: 45px 38px; position: relative; overflow: hidden; border-radius: 18px; color: white; background: linear-gradient(108deg,#102e3b,#0a5457); }
+.wave { position: absolute; height: 100%; right: 0; top: 0; }
+h2 { font-size: 26px; position: relative; }
+p { margin-top: 13px; line-height: 1.7; color: #d3e8eb; position: relative; }
+h3 { font-size: 19px; }
+time, code { font-size: 14px; color: #577080; }
+.probes { border: 1px solid #dae3e8; background: white; border-radius: 14px; margin-top: 16px; }
+.probe { display: grid; grid-template-columns: 1fr 18% 16% 92px; align-items: center; gap: 10px; padding: 24px 28px; }
+.probe + .probe { border-top: 1px solid #e5ebef; }
+code { display: block; margin-top: 8px; font-family: Consolas, monospace; }
+.probe span { font-size: 14px; color: #436071; font-variant-numeric: tabular-nums; }
+em { font-size: 14px; font-weight: 600; font-style: normal; color: #525e72; background: #eef0f5; padding: 6px 11px; border-radius: 18px; justify-self: end; }
+em[data-state="正常"] { color: #00634c; background: #dcf6ea; }
+em[data-state="未就绪"] { color: #8a4900; background: #fff0d5; }
+@media(max-width: 850px) {
+  .wave { opacity: .25; }
+  .probe { grid-template-columns: 1fr auto; padding: 20px; }
+  .probe span:nth-child(3) { text-align: right; }
+  em { grid-area: 1/2; }
+  .banner { padding: 32px 20px; }
+  main { padding: 30px 0; }
+}
+@media(max-width: 440px) {
+  .wave { display: none; }
+  code { font-size: 12px; }
+  strong span { font-size: 13px; }
+  .probe { padding: 16px 12px; gap: 8px 2px; }
+  em { font-size: 12px; padding: 5px 8px; }
+  h1, h2 { font-size: 23px; }
+}

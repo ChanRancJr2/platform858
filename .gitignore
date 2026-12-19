@@ -1,0 +1,26 @@
+# Local secrets, generated artifacts and run state
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+dist/
+tmp/
+.local/
+*.sqlite*
+*.db
+*.log
+*.pem
+*.key
+
+# Private source material, handoff notes and interview preparation
+/context/
+/调研/
+/归档/
+/教学与面试/
+/docs/面试*

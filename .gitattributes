@@ -1,0 +1,6 @@
+* text=auto eol=lf
+调研/** -text
+*.pdf binary
+*.png binary
+*.jpg binary
+*.mp4 binary
