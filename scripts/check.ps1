@@ -38,7 +38,8 @@ try {
     if ($WithLabs) {
         $env:APP858_LAB = 'disposable'
         Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s',
-            'tests/postgres_lab.py','tests/redis_lab.py','tests/material_lab.py','tests/impact_lab.py')
+            'tests/postgres_lab.py','tests/redis_lab.py','tests/material_lab.py','tests/impact_lab.py',
+            'tests/report_lab.py')
     }
     Write-Host "Checks passed. Disposable labs requested: $WithLabs"
 } finally {

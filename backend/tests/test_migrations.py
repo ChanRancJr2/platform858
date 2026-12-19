@@ -174,10 +174,20 @@ def test_index_contracts():
 
 
 def test_impact_schema():
-    up, stmts = render(command.upgrade, "head")
+    up, stmts = render(command.upgrade, "0003")
     check_dependencies(stmts, expected=122)
     assert "fk_non_delivery" in up and "ix_use_scope" in up
     down, _ = render(command.downgrade, "0003:0002")
     restore, _ = render(command.upgrade, "0002:0003", "restore=held")
     assert down.count("SET SCHEMA p05_impact_held") == 23
     assert restore.count("SET SCHEMA p032_v1") == 23
+
+
+def test_reporting_schema():
+    up, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=137)
+    assert "fk_series_rule" in up
+    down, _ = render(command.downgrade, "0004:0003")
+    restore, _ = render(command.upgrade, "0003:0004", "restore=held")
+    assert down.count("SET SCHEMA p05_reports_held") == 5
+    assert restore.count("SET SCHEMA p032_v1") == 5

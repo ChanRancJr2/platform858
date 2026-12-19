@@ -122,3 +122,15 @@ $env:APP858_LAB='disposable'
 - [回环测试](backend/tests/impact_lab.py)通过已安装的 Uvicorn 和临时只读数据库角色启动 HTTP 服务。GET /api/v1/suspensions/{suspension}/impact 只接受本次运行生成的凭据，按绑定机构查证据标识与交付状态。普通启动不会开放该接口。未配置任何外部渠道调用。
 - 就绪探针要求版本 0003 及全部查询表可读。撤销读取权限时业务和就绪均返回 503，存活仍为 200。Web 线程结束后停止 Compose 并核实临时资源清理。意外中断时仅检查本次随机项目名，不按前缀批量删除任何资源。
 - 单独回归可在 backend 目录设置 APP858_ENV=test、APP858_LAB=disposable，运行 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/impact_lab.py。该检查也会自动完成部署和清理。
+
+## P05.3 送审对账、学情快照与故障恢复
+
+执行 .\scripts\check.ps1 -WithLabs -Offline 可重建、验证并清理一次性环境。0004 从 0003 增加五张表，受限的 learning_batch 保存合成输入与输出或拒收原因。回退 0004:0003 将五表转入 p05_reports_held。显式恢复使用 -x restore=held upgrade 0003:0004。禁止在有留存表时直接重建。
+
+- [送审追查](backend/app/impact.py)同时对照实际采用、送审明细和成品版本。submission_gaps 返回未核目标、计数或序号异常、漏项及外来项。即使缺少明细，也按成品找到需追查的交付。接口只提供追查信息，不能直接发起外部撤回。
+- [K024 合成输入](backend/tests/k024_k30.csv)的每个位置、时间和题号均为复现实例。只处理受信教学来源导出的课程内单人、单知识点完整批次。按 first.v1 在服务端计算，时间区间左闭右开。教师签认信息与角色绑定来自实验夹具，尚未对接正式教务系统。
+- [回环联调](backend/tests/report_lab.py)使用测试配置 GET /api/v1/learning/K024/skills/KP-032?window=30d，可追加 revision=1。放行须重新查会话、岗位和课程成员资格。只返回聚合结果。未发布 pending，空分母返回 null，掌握概率始终为空。默认应用不暴露此测试接口。
+- [快照发布](backend/app/reports.py)记录请求摘要。原请求号及同一载荷可重放，不同载荷需新请求号。行数、范围或数据形态异常按批隔离。处理错误后用新号和上次合格修订号重新提交。旧版回放不覆盖现版。
+- 独立验证命令在 backend 目录执行，设置 APP858_ENV=test 和 APP858_LAB=disposable 后运行 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/report_lab.py。使用 Compose 临时数据库、受限查询角色和本机回环 Web。测试内 pg_dump 仅导出本次临时库至内存，pg_restore 只还原到同容器新建的空库。先注入损坏归档并验证没有残留表，再还原完整归档，作废旧会话，复算结果，校验隔离记录。不会留下备份文件或常驻服务。此项验证不涵盖文件存储、跨机容灾或实际业务库恢复。
+
+[报告页](web/src/LearningReport.tsx) 只在注入测试服务时开放 /learning-lab。[Edge 用例](web/tests/learning-lab.mjs) 为两种身份各建独立浏览器上下文，注入合成会话，核对快照号、上下版切换、窄屏布局和失权后的清屏。会话签发另由 P04 浏览器用例验证。单独验证报告页前须先在 web 目录完成 npm.cmd run build。浏览器不会接收数据库密码或原始作答明细。

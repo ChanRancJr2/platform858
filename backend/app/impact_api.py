@@ -17,24 +17,27 @@ class ImpactAccess:
     org: UUID
     token: str
 
-    def ready(self) -> bool:
+    def revision(self) -> str | None:
         try:
             with self.engine.begin() as conn:
                 conn.execute(text("SET LOCAL statement_timeout='2s'"))
                 return conn.scalar(text("""
-                    SELECT version_num='0003' AND NOT EXISTS (
+                    SELECT version_num FROM public.platform858_revision
+                    WHERE version_num IN ('0003','0004') AND NOT EXISTS (
                         SELECT 1 FROM unnest(ARRAY[
                             'suspension','permit_scope','asset_version','asset','applicability',
                             'permit_decision','evidence','actual_use','use_target',
-                            'submission_item','delivery','withdrawal'
+                            'submission_item','delivery','withdrawal','edition','submission','version_ref'
                         ]) AS required(rel)
                         WHERE has_table_privilege(to_regclass('p032_v1.' || rel),'SELECT')
                               IS NOT TRUE
                     )
-                    FROM public.platform858_revision
-                """)) is True
+                """))
         except SQLAlchemyError:
-            return False
+            return None
+
+    def ready(self) -> bool:
+        return self.revision() is not None
 
 
 def impact_router(access: ImpactAccess):
@@ -49,7 +52,7 @@ def impact_router(access: ImpactAccess):
             raise HTTPException(401, "unauthorized")
         try:
             with access.engine.begin() as conn:
-                conn.execute(text("SET TRANSACTION READ ONLY"))
+                conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
                 conn.execute(text("SET LOCAL statement_timeout='3s'"))
                 return affected(conn, access.org, suspension)
         except InvalidRecord:

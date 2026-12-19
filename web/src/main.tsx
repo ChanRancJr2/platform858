@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { SessionLab } from "./SessionLab";
+import { LearningReport } from "./LearningReport";
 
 const endpoints = { live: "进程存活", ready: "业务就绪" };
 type Probe = keyof typeof endpoints;
@@ -87,5 +88,6 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
+  location.pathname === "/learning-lab" ? <LearningReport/> :
   location.pathname === "/session-lab" ? <SessionLab/> : <App/>
 );

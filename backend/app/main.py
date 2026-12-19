@@ -13,21 +13,24 @@ from fastapi.staticfiles import StaticFiles
 from .snapshots import TaskAccess, task_router
 from .sessions import SessionLab, session_router
 from .impact_api import ImpactAccess, impact_router
+from .learning_api import LearningAccess, learning_router
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
 def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None,
-               impact: ImpactAccess | None = None) -> FastAPI:
+               impact: ImpactAccess | None = None, learning: LearningAccess | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
-    if task_access is not None or sessions is not None or impact is not None:
+    if any(x is not None for x in (task_access, sessions, impact, learning)):
         if os.getenv("APP858_ENV") != "test":
             raise RuntimeError("task rehearsal is test-only")
+    if learning is not None:
+        app.include_router(learning_router(learning))
     if impact is not None:
         app.include_router(impact_router(impact))
     if sessions is not None:
@@ -63,8 +66,10 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
     @app.get("/api/v1/health/ready")
     def ready(request: Request):
-        if impact is not None and impact.ready():
-            return {"status": "ready", "service": "impact", "revision": "0003"}
+        if learning is not None and learning.ready() and (impact is None or impact.ready()):
+            return {"status": "ready", "service": "learning", "revision": "0004"}
+        if learning is None and impact is not None and (revision := impact.revision()):
+            return {"status": "ready", "service": "impact", "revision": revision}
         return JSONResponse(
             status_code=503,
             content={
@@ -88,5 +93,7 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
         if sessions is not None:
             app.add_api_route("/session-lab", index, methods=["GET"])
+        if learning is not None:
+            app.add_api_route("/learning-lab", index, methods=["GET"])
 
     return app
