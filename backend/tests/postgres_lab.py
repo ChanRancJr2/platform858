@@ -38,8 +38,7 @@ def docker(*args, env=None):
     ).stdout.strip()
 
 
-@pytest.fixture(scope="module")
-def database():
+def check_local_docker():
     if os.getenv("APP858_ENV") != "test" or os.getenv("APP858_LAB") != "disposable":
         pytest.fail("requires APP858_ENV=test and APP858_LAB=disposable")
     if os.getenv("DATABASE_URL") or any(key.startswith("PG") for key in os.environ):
@@ -50,6 +49,10 @@ def database():
     if endpoint != "npipe:////./pipe/dockerDesktopLinuxEngine":
         pytest.fail("unexpected Docker endpoint")
 
+
+@pytest.fixture(scope="module")
+def database():
+    check_local_docker()
     name = "lab858_" + secrets.token_hex(8)
     password = secrets.token_urlsafe(32)
     cid = docker(

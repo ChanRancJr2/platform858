@@ -113,3 +113,12 @@ $env:APP858_LAB='disposable'
 ~~~
 
 在项目根目录运行前文全量检查，可包含 [P05 联调](backend/tests/material_lab.py)。单独练习会话冲突可在满足同样的容器条件时运行 .\scripts\redis-practice.ps1。它先提高账号版本，再对一个新会话执行删除。记录两次续期结果、剩余时间和再次校验状态，勿分享凭据。练习与全量流水线分开计数。
+
+## P05.2 本地部署验证
+
+入口仍为项目根目录的 .\scripts\check.ps1 -WithLabs -Offline。完整检查需 Docker Desktop 的 desktop-linux、Compose v2 或更高版本且支持 up --wait，已缓存的 PostgreSQL、Redis 镜像及前文工具链。未指定 -WithLabs 的常规检查不会启动服务容器。
+
+- [部署定义](deploy/compose.verify.yaml)由[隔离启动器](backend/tests/compose_database.py)提供随机项目名、临时凭据和回环端口。强制本地镜像，数据目录仅在内存。数据库健康后渲染和执行迁移。0003 业务模式共 50 表、122 外键，增加实际采用、继承、送审、交付、撤回及外键所需依赖。回退 0003:0002 转入 p05_impact_held，显式恢复使用 -x restore=held upgrade 0002:0003。停写和备份要求不变。
+- [回环测试](backend/tests/impact_lab.py)通过已安装的 Uvicorn 和临时只读数据库角色启动 HTTP 服务。GET /api/v1/suspensions/{suspension}/impact 只接受本次运行生成的凭据，按绑定机构查证据标识与交付状态。普通启动不会开放该接口。未配置任何外部渠道调用。
+- 就绪探针要求版本 0003 及全部查询表可读。撤销读取权限时业务和就绪均返回 503，存活仍为 200。Web 线程结束后停止 Compose 并核实临时资源清理。意外中断时仅检查本次随机项目名，不按前缀批量删除任何资源。
+- 单独回归可在 backend 目录设置 APP858_ENV=test、APP858_LAB=disposable，运行 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/impact_lab.py。该检查也会自动完成部署和清理。

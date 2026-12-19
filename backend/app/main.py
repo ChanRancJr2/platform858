@@ -12,20 +12,24 @@ from fastapi.staticfiles import StaticFiles
 
 from .snapshots import TaskAccess, task_router
 from .sessions import SessionLab, session_router
+from .impact_api import ImpactAccess, impact_router
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
-def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None) -> FastAPI:
+def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None,
+               impact: ImpactAccess | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
-    if task_access is not None or sessions is not None:
+    if task_access is not None or sessions is not None or impact is not None:
         if os.getenv("APP858_ENV") != "test":
             raise RuntimeError("task rehearsal is test-only")
+    if impact is not None:
+        app.include_router(impact_router(impact))
     if sessions is not None:
         app.include_router(session_router(sessions))
     if task_access is not None:
@@ -58,8 +62,9 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
         return {"status": "alive"}
 
     @app.get("/api/v1/health/ready")
-    async def ready(request: Request):
-        # P04.2 接入依赖实查前，不能用进程存活代替业务就绪。
+    def ready(request: Request):
+        if impact is not None and impact.ready():
+            return {"status": "ready", "service": "impact", "revision": "0003"}
         return JSONResponse(
             status_code=503,
             content={
