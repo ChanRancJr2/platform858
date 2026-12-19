@@ -98,3 +98,18 @@ $env:APP858_LAB='disposable'
 - [实验角色](backend/tests/lab_roles.sql)分开认证、只读任务和 Worker 数据库连接。管理连接只在实验中使用，配置角色、初始化或注入故障。旧版并发用例仍使用临时库管理连接。验证行锁需要的列权限时，用触发器拒绝实际更新不可变主键。实验角色只隔离能力，不具备独立租户级行隔离。正式授权还须由业务层复核。
 - [Redis 对照](backend/tests/redis_lab.py)每例独占临时容器。只访问映射到回环的随机端口，使用临时口令、内存数据目录和受控镜像。没有启动时连接既有 Redis 的路径。对照 Redis 的过期、退出、权限版本、服务中断。正常应用不依赖 Redis。
 - 执行完毕后不保留数据库、登录入口或会话。只读排查可用 docker ps -a --filter name=lab858_。异常关机后应先核准归属，切勿按前缀批量清理。这些测试不证明生产 TLS、账号管理、多副本密钥轮换或备份恢复能力。
+
+## P05 材料版本与用途许可
+
+- 在 backend 目录按上文设置 APP858_ENV 后，可用 Alembic 预览 0002。head 包含 27 张业务表，0001 的 19 表验证独立保留。普通启动不连接实验服务。
+- [0002 迁移](backend/migrations/versions/0002_material_permits.py)只新增 8 张表，回退将它们一起转入 p05_held。先停写、核权、确认恢复依据。遇到留存表拒绝重建，显式恢复将原对象移回。只允许单步指定恢复范围。
+- [登记](backend/app/registration.py)处理已登记来源的 PDF 新版和有序定位，重放用相同版本号与完整字段比对。失败回滚至保存点。只接收已核验的元数据与引用，不读取实际文件或计算内容摘要。
+- [许可](backend/app/materials.py)是内部整版用途校验。调用方负责验证经办人权限、委托与受众。候选只取指定解析版前 100 个段号，实际取用前须在同一个短事务中再检查。Redis 适配器仅在实验中使用。未提供公开接口、正式获准集合、模型调用或整批发布切换。
+
+~~~powershell
+.\.venv\Scripts\python.exe -X utf8 -m alembic upgrade 0001:0002 --sql
+.\.venv\Scripts\python.exe -X utf8 -m alembic downgrade 0002:0001 --sql
+.\.venv\Scripts\python.exe -X utf8 -m alembic -x restore=held upgrade 0001:0002 --sql
+~~~
+
+在项目根目录运行前文全量检查，可包含 [P05 联调](backend/tests/material_lab.py)。单独练习会话冲突可在满足同样的容器条件时运行 .\scripts\redis-practice.ps1。它先提高账号版本，再对一个新会话执行删除。记录两次续期结果、剩余时间和再次校验状态，勿分享凭据。练习与全量流水线分开计数。
