@@ -57,3 +57,18 @@ $env:APP858_ENV='test'
 - 0000 只保留独立的 public.platform858_revision 版本记录。[0001](backend/migrations/versions/0001_identity_tasks.py) 使用[冻结的 19 表定义](backend/migrations/versions/0001_identity_tasks.sql)，供身份、会话与任务领取实验。版本表另计。没有向量列，无需加载扩展。
 - 从 0001 回到 0000 只把业务模式改名为 p032_v1_held。保留副本存在时拒绝重建，恢复预览须明确给出范围与 restore=held。禁止退到 base。实际回退前还须停写、排空连接、收回权限并校验版本与备份。改名本身无法使现有访问权失效。
 - 依赖解析通过只证明预览符合约定。尚未验证真实角色权限、并发、锁、迁移执行与还原。离线脚本遇错可能已有部分输出，应丢弃该次全部输出。
+
+## P04.3 隔离数据库演练
+
+仅限明确获准的本机隔离实验。常规 pytest 不自动发现 [postgres_lab.py](backend/tests/postgres_lab.py)。在 Windows Docker Desktop 的 desktop-linux 上使用已有的 postgres:17.11-alpine，要求本机 Python 3.12 虚拟环境已按锁文件同步。请使用单独的 PowerShell 终端，在 backend 目录运行。
+
+~~~powershell
+$env:APP858_ENV='test'
+$env:APP858_LAB='disposable'
+.\.venv\Scripts\python.exe -X utf8 -m pytest -s -x --tb=short tests/postgres_lab.py
+~~~
+
+- 不接受外部数据库配置。使用随机数据库名和临时口令，端口只绑定 127.0.0.1，数据在 tmpfs 中，不挂载主机文件。正常退出及断言失败均通过 finally 按本次创建的完整容器 ID 销毁并复查。宿主异常中断时需另核本次容器是否残留。
+- 使用真实事务验证迁移中断、隔离改名、恢复和前版错误。常规 Alembic 入口仍只渲染 SQL。恢复保留同一表和行，不能推断已完成备份灾备演练。
+- [领取和写回](backend/app/claims.py)只用于已受理、单步、无外部副作用的 verify_input 合成任务。受理证据和当前恢复批次由可信调用方给定，不接受浏览器传入。调用方在 READ COMMITTED 短事务中先核身份范围再锁委托、任务和步骤，提交成功后才可开始工作。撤委托必须先锁同一委托父行。实验不派发模型或外部任务。
+- 竞争对照使用 pg_blocking_pids 验证真实阻塞，再让先到者分别提交与回滚。另测写回权唯一、迟到与重复完成、普通登出、撤权后重授、错机构和只读角色。模拟接管直接设置资格，不包含恢复调度器。
