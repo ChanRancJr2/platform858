@@ -62,7 +62,8 @@ def test_empty_database_preview():
     assert tables[1:] == (
         "version_ref person scope_object evidence account web_session identity_scope "
         "identity_decision operation audit_record recovery_batch input_version task_grant "
-        "task task_step attempt operation_task grant_identity grant_revocation"
+        "task task_step attempt operation_task grant_identity grant_revocation "
+        "applicability asset asset_version location chunk permit_scope permit_decision suspension"
     ).split()
     assert sql.index("to_regnamespace('p032_v1_held')") < sql.index("CREATE SCHEMA p032_v1;")
     assert sql.count("fk_live_identity") == 1
@@ -124,7 +125,7 @@ def check_dependencies(statements):
             assert parent in unique, f"{name} references missing parent {parent}"
             assert target in unique[parent], f"{parent}{target} lacks a unique key"
             assert [types[name][k] for k in local] == [types[parent][k] for k in target]
-    assert foreign_keys == 33
+    assert foreign_keys == 50
 
 
 def test_dependencies_and_broken_parent():
@@ -136,6 +137,16 @@ def test_dependencies_and_broken_parent():
     wrong = sql.replace("REFERENCES person(org_id, id)", "REFERENCES person(org_id, identity_ref)")
     with pytest.raises(AssertionError, match="lacks a unique key"):
         check_dependencies([node.stmt for node in parse_sql(wrong)])
+
+
+def test_permit_preserving_downgrade():
+    down, _ = render(command.downgrade, "0002:0001")
+    restore, _ = render(command.upgrade, "0001:0002", "restore=held")
+    for name in "applicability asset asset_version location chunk permit_scope permit_decision suspension".split():
+        assert f"ALTER TABLE p032_v1.{name} SET SCHEMA p05_held" in down
+        assert f"ALTER TABLE p05_held.{name} SET SCHEMA p032_v1" in restore
+    with pytest.raises(RuntimeError, match="restore"):
+        render(command.upgrade, "0000:0002", "restore=held")
 
 
 def test_index_contracts():

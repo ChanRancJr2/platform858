@@ -20,11 +20,10 @@ context.configure(
     version_table_schema="public",
     literal_binds=True,
 )
-if options and (
-    context.get_starting_revision_argument() != "0000"
-    or context.get_revision_argument() != "0001"
-):
-    raise RuntimeError("restore requires the explicit range 0000:0001")
+if options and (context.get_starting_revision_argument(), context.get_revision_argument()) not in {
+    ("0000", "0001"), ("0001", "0002")
+}:
+    raise RuntimeError("restore requires one explicit forward revision")
 
 with context.begin_transaction():
     context.run_migrations()

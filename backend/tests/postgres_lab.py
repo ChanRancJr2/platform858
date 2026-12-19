@@ -100,7 +100,7 @@ def plan(direction, revisions, *options):
 
 @pytest.fixture(scope="module")
 def migrated(database):
-    up = plan(command.upgrade, "head")
+    up = plan(command.upgrade, "0001")
     down = plan(command.downgrade, "0001:0000")
     restore = plan(command.upgrade, "0000:0001", "restore=held")
     with database.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
