@@ -199,6 +199,24 @@ def test_incomplete_manifest_and_parent_mismatch(deployed, published):
         """), d)
 
 
+def test_missing_and_replaced_submission_items(deployed, published):
+    d = published
+    with deployed.begin() as conn:
+        stop, _ = d["stops"]
+        def report():
+            result = affected(conn, d["org"], stop)
+            assert result["deliveries"] == {d["delivery"]: "review"}
+            return result["submission_gaps"].get(d["submission"], [])
+
+        assert report() == []
+        conn.execute(text("DELETE FROM p032_v1.submission_item WHERE submission_id=:submission AND pos=1"), d)
+        assert report() == ["count_or_position", "missing_use"]
+        conn.execute(text("""
+            INSERT INTO p032_v1.submission_item VALUES (:submission,1,:initial,:u)
+        """), dict(d, u=d["items"][1].id))
+        assert report() == ["missing_use", "foreign_use"]
+
+
 def test_loopback_web(deployed, published):
     d = published
     secret = secrets.token_urlsafe(32)
@@ -207,7 +225,8 @@ def test_loopback_web(deployed, published):
         conn.execute(text("GRANT USAGE ON SCHEMA p032_v1 TO impact_reader"))
         conn.execute(text("GRANT SELECT ON public.platform858_revision TO impact_reader"))
         for name in ("suspension permit_scope asset_version asset applicability permit_decision "
-                     "evidence actual_use use_target submission_item delivery withdrawal").split():
+                     "evidence actual_use use_target submission_item delivery withdrawal "
+                     "edition submission version_ref").split():
             conn.execute(text(f"GRANT SELECT ON p032_v1.{name} TO impact_reader"))
         conn.exec_driver_sql("ALTER ROLE impact_reader PASSWORD '" + secret + "'")
     engine = create_engine(deployed.url.set(username="impact_reader", password=secret),

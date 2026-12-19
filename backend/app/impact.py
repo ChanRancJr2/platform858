@@ -94,6 +94,43 @@ def seal_draft(conn, *, org, purpose, audience, draft, target, manifest, checked
                      dict(proof=checked, id=target))
 
 
+def submission_gaps(conn, org: UUID, submission: UUID):
+    """Compare a sealed submission against every draft/media use, not just listed rows."""
+    row = conn.execute(text("""
+        SELECT s.expected_count, e.draft_id, e.media_id
+        FROM p032_v1.submission s JOIN p032_v1.edition e ON e.id=s.edition_id
+        JOIN p032_v1.version_ref v ON v.id=e.final_ref
+        JOIN p032_v1.evidence m ON m.id=s.manifest_ref
+        WHERE s.id=:id AND v.org_id=:org AND m.org_id=:org
+    """), dict(id=submission, org=org)).one_or_none()
+    if not row:
+        raise InvalidRecord("unknown submission")
+    targets = conn.execute(text("""
+        SELECT t.id,t.expected_count,t.checked_ref,array_remove(array_agg(u.id),NULL) AS uses
+        FROM p032_v1.use_target t JOIN p032_v1.evidence m ON m.id=t.manifest_ref
+        LEFT JOIN p032_v1.actual_use u ON u.target_id=t.id
+        WHERE m.org_id=:org AND (t.draft_version_id=:draft OR t.media_version_id=:media)
+        GROUP BY t.id
+    """), dict(org=org, draft=row.draft_id, media=row.media_id)).all()
+    listed = conn.execute(text("""
+        SELECT pos,use_id FROM p032_v1.submission_item WHERE submission_id=:id ORDER BY pos
+    """), dict(id=submission)).all()
+    required = {u for t in targets for u in t.uses}
+    reported = {r.use_id for r in listed}
+    gaps = []
+    if len(targets) != 1 + int(row.media_id is not None) or any(
+        not t.checked_ref or len(t.uses) != t.expected_count for t in targets
+    ):
+        gaps.append("unsealed_target")
+    if len(listed) != row.expected_count or any(r.pos != i for i, r in enumerate(listed, 1)):
+        gaps.append("count_or_position")
+    if required - reported:
+        gaps.append("missing_use")
+    if reported - required:
+        gaps.append("foreign_use")
+    return gaps
+
+
 def affected(conn, org: UUID, suspension: UUID):
     """Return immutable evidence IDs, retaining uses even without a delivery."""
     if not conn.scalar(text("""
@@ -109,7 +146,7 @@ def affected(conn, org: UUID, suspension: UUID):
     """), dict(org=org, id=suspension)):
         raise InvalidRecord("unknown suspension")
     rows = conn.execute(text("""
-        SELECT DISTINCT u.target_id, u.id AS use_id, d.id AS delivery_id,
+        SELECT DISTINCT u.target_id, u.id AS use_id, d.id AS delivery_id,d.submission_id,
             CASE WHEN d.id IS NULL THEN NULL
                  WHEN w.receipt_ref IS NOT NULL THEN 'withdrawn'
                  WHEN w.request_ref IS NOT NULL THEN 'requested'
@@ -119,7 +156,13 @@ def affected(conn, org: UUID, suspension: UUID):
         JOIN p032_v1.use_target t ON t.id=u.target_id
         JOIN p032_v1.evidence b ON b.id=u.basis_ref AND b.org_id=:org
         JOIN p032_v1.evidence m ON m.id=t.manifest_ref AND m.org_id=:org
-        LEFT JOIN p032_v1.submission_item i ON i.use_id=u.id
+        LEFT JOIN LATERAL (
+            SELECT submission_id FROM p032_v1.submission_item WHERE use_id=u.id
+            UNION
+            SELECT sub.id FROM p032_v1.edition ed
+            JOIN p032_v1.submission sub ON sub.edition_id=ed.id
+            WHERE ed.draft_id=t.draft_version_id OR ed.media_id=t.media_version_id
+        ) i ON true
         LEFT JOIN p032_v1.delivery d ON d.submission_id=i.submission_id
           AND d.non_delivery_ref IS NULL AND EXISTS (
               SELECT 1 FROM p032_v1.evidence ev WHERE ev.id=d.snapshot_ref AND ev.org_id=:org
@@ -128,7 +171,10 @@ def affected(conn, org: UUID, suspension: UUID):
         WHERE s.id=:id
         ORDER BY u.target_id,u.id,d.id
     """), dict(org=org, id=suspension)).mappings().all()
+    submissions = {r.submission_id for r in rows if r.submission_id}
+    gaps = {sid: issues for sid in submissions if (issues := submission_gaps(conn, org, sid))}
     return dict(uses=sorted({r.use_id for r in rows}), targets=sorted({r.target_id for r in rows}),
+                submission_gaps=gaps,
                 deliveries={r.delivery_id: r.status for r in rows if r.delivery_id})
 
 
