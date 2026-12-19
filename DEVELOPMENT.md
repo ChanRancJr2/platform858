@@ -78,3 +78,23 @@ $env:APP858_LAB='disposable'
 只有显式注入测试环境的 TaskAccess 时才挂载 GET /api/v1/tasks/{task_id}。调用入口见 [snapshots.py](backend/app/snapshots.py)。从合成会话查摘要、当前账号和时限，再核受理凭证、当前权限与任务；浏览器传来的身份不参与授权。测试通过 ASGI 驱动真实数据库查询，不提供登录接口或默认测试账号。普通启动仍不连数据库。
 
 实验检查会话无效返回 401、任务不可见返回 404、依赖无法验证返回 503。阻塞试验分别让另一事务提交或回滚，并在等待期间撤岗。旧会话、旧授权、旧写入资格需要分开验证。只读角色拒写试验只覆盖实验账号，未验正式环境最小权限部署。
+
+## P04 全量检查与会话实验
+
+在 Windows PowerShell 从仓库根执行。普通流水线仅运行本地构建、状态页和常规后端测试。脚本通过 npm ci 重建 web/node_modules，请保留依赖变更在清单和锁文件里。先检查执行权限与来源，使用没有业务连接配置的新终端。
+
+~~~powershell
+.\scripts\check.ps1
+~~~
+
+在明确允许一次性实验后，加 -WithLabs。另加 -Offline 表示仅使用本地依赖缓存。需本机 Docker Desktop 的 desktop-linux、已有 postgres:17.11-alpine 和 redis:7.4-alpine 镜像以及受支持的 Edge。脚本不拉镜像。任一步失败都令流水线失败。
+
+~~~powershell
+.\scripts\check.ps1 -WithLabs -Offline
+~~~
+
+- [浏览器联调](web/tests/session-lab.mjs)在真实回环端口加载 [React 会话页](web/src/SessionLab.tsx)，通过 FastAPI 访问临时 PostgreSQL。先构建网页再运行数据库实验。普通应用不提供 /session-lab 或认证入口。
+- [会话生命周期](backend/app/sessions.py) 仅供合成账号使用。每次实验从随机高熵访问密钥的摘要建立单一身份，未接真实人员或密码。浏览器仅在登录时提交密钥。写请求核对固定来源、Host、绑定 Cookie 的 CSRF 令牌。服务端生成新会话，仅登记摘要。空闲 15 分钟、绝对期限 8 小时均为实验参数。
+- [实验角色](backend/tests/lab_roles.sql)分开认证、只读任务和 Worker 数据库连接。管理连接只在实验中使用，配置角色、初始化或注入故障。旧版并发用例仍使用临时库管理连接。验证行锁需要的列权限时，用触发器拒绝实际更新不可变主键。实验角色只隔离能力，不具备独立租户级行隔离。正式授权还须由业务层复核。
+- [Redis 对照](backend/tests/redis_lab.py)每例独占临时容器。只访问映射到回环的随机端口，使用临时口令、内存数据目录和受控镜像。没有启动时连接既有 Redis 的路径。对照 Redis 的过期、退出、权限版本、服务中断。正常应用不依赖 Redis。
+- 执行完毕后不保留数据库、登录入口或会话。只读排查可用 docker ps -a --filter name=lab858_。异常关机后应先核准归属，切勿按前缀批量清理。这些测试不证明生产 TLS、账号管理、多副本密钥轮换或备份恢复能力。

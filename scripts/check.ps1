@@ -1,0 +1,48 @@
+# Run from a PowerShell process with no database connection settings.
+[CmdletBinding()]
+param([switch]$WithLabs, [switch]$Offline)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+$python = Join-Path $root 'backend\.venv\Scripts\python.exe'
+
+function Invoke-CheckedProcess([string]$Program, [string[]]$Arguments) {
+    Write-Host "==> $Program $Arguments"
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed ($LASTEXITCODE)" }
+}
+
+if ($env:DATABASE_URL -or $env:REDIS_URL -or $env:DOCKER_HOST -or
+    (Get-ChildItem Env: | Where-Object Name -Like 'PG*')) {
+    throw 'Unexpected external service configuration. Use a clean terminal.'
+}
+
+$oldEnv = $env:APP858_ENV
+$oldLab = $env:APP858_LAB
+Push-Location $root
+try {
+    $env:APP858_ENV = 'test'
+    $env:APP858_LAB = $null
+    $sync = @('sync', '--locked', '--no-python-downloads')
+    $ci = @('ci', '--ignore-scripts', '--no-audit', '--no-fund')
+    if ($Offline) { $sync += '--offline'; $ci += '--offline' }
+    Set-Location -LiteralPath (Join-Path $root 'backend')
+    Invoke-CheckedProcess 'uv' $sync
+    Set-Location -LiteralPath (Join-Path $root 'web')
+    Invoke-CheckedProcess 'npm.cmd' $ci
+    Invoke-CheckedProcess 'npm.cmd' @('run', 'build')
+    Invoke-CheckedProcess 'npm.cmd' @('test')
+    Set-Location -LiteralPath (Join-Path $root 'backend')
+    Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short')
+    if ($WithLabs) {
+        $env:APP858_LAB = 'disposable'
+        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s',
+            'tests/postgres_lab.py','tests/redis_lab.py')
+    }
+    Write-Host "Checks passed. Disposable labs requested: $WithLabs"
+} finally {
+    $env:APP858_ENV = $oldEnv
+    $env:APP858_LAB = $oldLab
+    Pop-Location
+}
