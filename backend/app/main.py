@@ -11,20 +11,24 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .snapshots import TaskAccess, task_router
+from .sessions import SessionLab, session_router
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
-def create_app(*, task_access: TaskAccess | None = None) -> FastAPI:
+def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
-    if task_access is not None:
+    if task_access is not None or sessions is not None:
         if os.getenv("APP858_ENV") != "test":
             raise RuntimeError("task rehearsal is test-only")
+    if sessions is not None:
+        app.include_router(session_router(sessions))
+    if task_access is not None:
         app.include_router(task_router(task_access))
 
     @app.middleware("http")
@@ -76,5 +80,8 @@ def create_app(*, task_access: TaskAccess | None = None) -> FastAPI:
         @app.get("/")
         async def index():
             return FileResponse(WEB_DIST / "index.html")
+
+        if sessions is not None:
+            app.add_api_route("/session-lab", index, methods=["GET"])
 
     return app

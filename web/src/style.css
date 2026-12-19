@@ -44,3 +44,13 @@ em[data-state="未就绪"] { color: #8a4900; background: #fff0d5; }
   em { font-size: 12px; padding: 5px 8px; }
   h1, h2 { font-size: 23px; }
 }
+
+.lab { max-width: 680px; }
+.lab .banner { margin-bottom: 20px; padding: 30px; }
+.lab .probes { padding: 30px; }
+.lab label { display: block; font-size: 15px; margin: 26px 0 20px; }
+.lab input { margin-top: 9px; padding: 12px; font-size: 16px; border: 1px solid #a9c0ce; border-radius: 8px; width: 100%; }
+.lab .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.lab button:first-child { color: white; background: #09655c; }
+.lab [role=status] { margin-top: 24px; font-size: 14px; color: #436071; }
+.lab .result { margin-top: 12px; border-radius: 8px; padding: 14px; background: #e5f7ef; }

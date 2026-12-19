@@ -368,3 +368,209 @@ def test_revocation_while_waiting(migrated, sample):
     with migrated.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM p032_v1.attempt WHERE step_id=:step"), data) == 0
     print("revocation committed during lock wait: zero attempts")
+
+
+@pytest.fixture(scope="module")
+def roles(migrated):
+    from psycopg import sql
+
+    engines = {}
+    with migrated.begin() as conn:
+        db = conn.connection.driver_connection
+        for name in ("lab_auth", "lab_view", "lab_worker"):
+            password = secrets.token_urlsafe(32)
+            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(name), sql.Literal(password)))
+            engines[name] = create_engine(
+                migrated.url.set(username=name, password=password), hide_parameters=True,
+                connect_args={"connect_timeout": 3})
+        db.execute(Path(__file__).with_name("lab_roles.sql").read_text(encoding="utf-8"))
+    try:
+        yield engines
+    finally:
+        for engine in engines.values():
+            engine.dispose()
+
+
+def test_role_boundaries(roles, sample):
+    task, data, _ = sample
+    forbidden = [
+        ("lab_view", "UPDATE p032_v1.task SET status='running' WHERE id=:task"),
+        ("lab_view", "UPDATE p032_v1.task SET id=id WHERE id=:task"),
+        ("lab_worker", "SELECT token_digest FROM p032_v1.web_session"),
+        ("lab_auth", "UPDATE p032_v1.identity_scope SET current_rev=NULL WHERE id=:role"),
+        ("lab_auth", "DELETE FROM p032_v1.audit_record"),
+        ("lab_worker", "CREATE TABLE p032_v1.forbidden(id int)"),
+    ]
+    for name, sql in forbidden:
+        with pytest.raises(ProgrammingError) as error, roles[name].begin() as conn:
+            conn.execute(text(sql), data)
+        assert error.value.orig.sqlstate == "42501"
+    attempt = uuid4()
+    with roles["lab_worker"].begin() as conn:
+        assert claim(conn, task, data["recovery"], attempt, 1)
+    with roles["lab_worker"].begin() as conn:
+        assert finish(conn, task, data["recovery"], attempt, 2)
+    print("restricted roles: 6 denials; worker completed")
+
+
+def session_app(roles, sample, origin):
+    from app.sessions import SessionLab
+
+    task, data, _ = sample
+    key = secrets.token_urlsafe(32)
+    lab = SessionLab(roles["lab_auth"], origin, task.account, data["env"], sha256(key.encode()).digest())
+    access = TaskAccess(roles["lab_view"], {task.task: task}, data["recovery"])
+    return create_app(task_access=access, sessions=lab), key
+
+
+@pytest.mark.anyio
+async def test_session_round_trip(migrated, roles, sample, capsys):
+    task, data, _ = sample
+    path = f"/api/v1/tasks/{task.task}"
+    origin = "https://lab.test"
+    app, key = session_app(roles, sample, origin)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as client:
+        async def headers():
+            nonce = (await client.get("/api/v1/session/csrf")).json()["csrf"]
+            return {"origin": origin, "x-csrf-token": nonce}
+
+        login = "/api/v1/session/login"
+        renew = "/api/v1/session/renew"
+        logout = "/api/v1/session/logout"
+        h = await headers()
+        auth = {"authorization": "Bearer " + key}
+        assert (await client.post(login, headers=auth)).status_code == 403
+        cross = {**auth, **h, "origin": "https://foreign.test"}
+        assert (await client.post(login, headers=cross)).status_code == 403
+        assert (await client.post(login, headers=h)).status_code == 401
+        ok = await client.post(login, headers={**h, **auth})
+        assert ok.status_code == 200
+        cookie = ok.headers["set-cookie"].lower()
+        assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax", "path=/"))
+        first = client.cookies[COOKIE]
+        assert (await client.post(renew, headers=h)).status_code == 403
+        assert (await client.get(path)).status_code == 200
+        assert (await client.post(login, headers={**await headers(), **auth})).status_code == 200
+        second = client.cookies[COOKIE]
+        assert first != second
+        with migrated.begin() as admin:
+            assert admin.scalar(text("SELECT revoked_at IS NOT NULL FROM p032_v1.web_session WHERE token_digest=:d"),
+                                {"d": sha256(first.encode()).hexdigest()})
+            admin.execute(text("""
+                UPDATE p032_v1.web_session SET idle_until=now()+interval '1 minute',
+                 absolute_until=now()+interval '2 minutes' WHERE token_digest=:d
+            """), {"d": sha256(second.encode()).hexdigest()})
+        h = await headers()
+        assert (await client.post(renew, headers=h)).status_code == 200
+        with migrated.begin() as admin:
+            assert admin.scalar(text("""
+                SELECT idle_until=absolute_until FROM p032_v1.web_session WHERE token_digest=:d
+            """), {"d": sha256(second.encode()).hexdigest()})
+        assert (await client.post(logout, headers=auth)).status_code == 403
+        replay = {**h, "cookie": "; ".join(f"{k}={v}" for k, v in client.cookies.items())}
+        assert (await client.post(logout, headers=h)).status_code == 200
+        assert COOKIE not in client.cookies
+        assert (await client.post(renew, headers=replay)).status_code == 401
+        assert (await client.get(path, headers=replay)).status_code == 401
+        with migrated.connect() as admin:
+            assert admin.scalar(text("""
+                SELECT count(*) FROM p032_v1.audit_record
+                WHERE actor_id=:person AND action_key IN ('login','renew','logout')
+            """), data) == 5
+        logs = capsys.readouterr().err
+        assert all(secret not in logs for secret in (key, first, second, h["x-csrf-token"]))
+    print("session: origin, CSRF, rotation, absolute deadline, audit and replay OK")
+
+
+def test_real_browser(roles, sample):
+    import socket
+    from threading import Thread
+    import uvicorn
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        app, key = session_app(roles, sample, origin)
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error"))
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not server.started:
+                assert thread.is_alive() and time.monotonic() < deadline
+                time.sleep(0.02)
+            subprocess.run(
+                ["node", "tests/session-lab.mjs"], cwd=ROOT.parent / "web",
+                env={**os.environ, "LAB_ORIGIN": origin, "LAB_KEY": key,
+                     "LAB_TASK": str(sample[0].task)}, timeout=50, check=True,
+            )
+        finally:
+            server.should_exit = True
+            thread.join(timeout=6)
+            assert not thread.is_alive()
+        print("browser login -> authorized task -> hidden task -> renew -> logout")
+
+
+@pytest.mark.anyio
+async def test_logout_blocks_late_renewal(migrated, roles, sample):
+    import asyncio
+    from sqlalchemy import event
+
+    task, data, _ = sample
+    origin = "https://lab.test"
+    app, key = session_app(roles, sample, origin)
+    transport = httpx.ASGITransport(app=app)
+    started = Queue()
+
+    def observe(conn, cursor, statement, parameters, context, executemany):
+        if "SELECT person_id, session_epoch" in statement:
+            started.put(conn.connection.driver_connection.info.backend_pid)
+
+    async with httpx.AsyncClient(transport=transport, base_url=origin) as client:
+        async def post(action):
+            csrf = (await client.get("/api/v1/session/csrf")).json()["csrf"]
+            return await client.post("/api/v1/session/" + action, headers={
+                "origin": origin, "x-csrf-token": csrf, "authorization": "Bearer " + key,
+            })
+
+        assert (await post("login")).status_code == 200
+        digest = sha256(client.cookies[COOKIE].encode()).hexdigest()
+        event.listen(roles["lab_auth"], "before_cursor_execute", observe)
+        try:
+            with migrated.begin() as holder:
+                holder.execute(text("UPDATE p032_v1.web_session SET revoked_at=now() WHERE token_digest=:d"),
+                               {"d": digest})
+                pending = asyncio.create_task(post("renew"))
+                await asyncio.to_thread(wait_for_blocker, holder, started)
+            assert (await pending).status_code == 401
+        finally:
+            event.remove(roles["lab_auth"], "before_cursor_execute", observe)
+        assert (await client.get(f"/api/v1/tasks/{task.task}")).status_code == 401
+        print("renewal blocked behind logout: 401")
+
+
+@pytest.mark.anyio
+async def test_audit_failure_rolls_back_login(migrated, roles, sample):
+    task, _, _ = sample
+    origin = "https://lab.test"
+    app, key = session_app(roles, sample, origin)
+    count = text("SELECT count(*) FROM p032_v1.web_session WHERE account_id=:account")
+    params = {"account": task.account}
+    with migrated.begin() as admin:
+        before = admin.scalar(count, params)
+        admin.execute(text("REVOKE INSERT ON p032_v1.audit_record FROM lab_auth"))
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as client:
+            csrf = (await client.get("/api/v1/session/csrf")).json()["csrf"]
+            response = await client.post("/api/v1/session/login", headers={
+                "origin": origin, "x-csrf-token": csrf, "authorization": "Bearer " + key,
+            })
+            assert response.status_code == 503
+            assert COOKIE not in client.cookies
+        with migrated.connect() as admin:
+            assert admin.scalar(count, params) == before
+    finally:
+        with migrated.begin() as admin:
+            admin.execute(text("GRANT INSERT ON p032_v1.audit_record TO lab_auth"))
+    print("required audit unavailable: no session persisted or issued")
