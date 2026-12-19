@@ -39,4 +39,21 @@ $env:APP858_ENV='local'
 
 [API](backend/app/main.py) · [后端测试](backend/tests/test_health.py) · [页面](web/src/main.tsx) · [浏览器测试](web/tests/status.test.mjs)
 
-当前无迁移或持久化数据。回退时停止本地进程即可。不要在有业务身份或真实资料的环境使用本入口。
+当前应用不连接数据库，停止本地进程即可退出。不要在有业务身份或真实资料的环境使用本入口。
+
+## P04.2 离线迁移预检
+
+在 backend 目录完成上面的锁定依赖同步后执行。以下命令独立生成供评审的文本，不能顺序提交给数据库。无需 PostgreSQL 服务或连接串。
+
+~~~powershell
+$env:APP858_ENV='test'
+.\.venv\Scripts\python.exe -X utf8 -m pytest tests/test_migrations.py
+.\.venv\Scripts\python.exe -X utf8 -m alembic upgrade head --sql
+.\.venv\Scripts\python.exe -X utf8 -m alembic downgrade 0001:0000 --sql
+.\.venv\Scripts\python.exe -X utf8 -m alembic -x restore=held upgrade 0000:0001 --sql
+~~~
+
+- [环境入口](backend/migrations/env.py) 只允许离线生成，拒绝连接配置及未知恢复选项。[测试](backend/tests/test_migrations.py) 解析 PostgreSQL 语句与匿名过程块，校验当前子集的父表、引用目标、列类型、索引及条件。运行时不读取项目外的设计材料。
+- 0000 只保留独立的 public.platform858_revision 版本记录。[0001](backend/migrations/versions/0001_identity_tasks.py) 使用[冻结的 19 表定义](backend/migrations/versions/0001_identity_tasks.sql)，供身份、会话与任务领取实验。版本表另计。没有向量列，无需加载扩展。
+- 从 0001 回到 0000 只把业务模式改名为 p032_v1_held。保留副本存在时拒绝重建，恢复预览须明确给出范围与 restore=held。禁止退到 base。实际回退前还须停写、排空连接、收回权限并校验版本与备份。改名本身无法使现有访问权失效。
+- 依赖解析通过只证明预览符合约定。尚未验证真实角色权限、并发、锁、迁移执行与还原。离线脚本遇错可能已有部分输出，应丢弃该次全部输出。
