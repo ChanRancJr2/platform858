@@ -209,3 +209,19 @@ $env:APP858_LAB = 'disposable'
 LEX-W11 记录五组实际检索的融合顺序，另外十一组为控制。LEX-ROW 按[固定顺序和期望](backend/tests/lexical_expected.json)输出目标排名及首位。LEX-METRIC 为原字词、向量、同义映射词法三路的目标名次和整次配对耗时毫秒，0 表示未入前五。缺条件及无目标项单列。LEX-TRACE 对少量合成题输出词项和目标分值。题集、策略或预期变动时保留原版，逐项复核差异，避免自动刷新期望。
 
 最后两组在原有前五内重排，保留原 RRF 分值，不能按分数再排序。explicit.v1 优先同时具有题面原子及单一主题的候选，遇预设否定词或多主题跳过这一步。实验无法核实真实语义、适用条件、引用权或无答案。仅核准目标与完整依据可交付模板，效果结论需独立复核。
+
+## P06.6 本地短进程、逐条证据核验与故障恢复
+
+仅 Windows x64，合成文字。原有 -WithVector 增加 [GEN-SIM](backend/tests/generation_lab.py) 子进程故障实验。-WithLexical 保留前述检索对照。通常先运行这两类检查。真实 CPU 模型实验使用下列独立开关，包含前面所有检查，资源不足直接报告失败。
+
+~~~powershell
+python3.12 -X utf8 scripts/prepare-qwen.py
+.\scripts\check.ps1 -WithQwen -Offline
+~~~
+
+[准备脚本](scripts/prepare-qwen.py)只读本机先决文件，不联网。在项目 .local/p066 下提前放置 [Qwen 官方 Q8_0 文件](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/90862c4b9d2787eaed51d12237eafdfe7c5f6077)和 [llama.cpp b13368](https://github.com/ggml-org/llama.cpp/releases/tag/b13368) 的 Windows CPU x64 压缩包。[清单](backend/app/qwen_manifest.json)固定两者、白名单及摘要。脚本核对原件，在新的 bin 目录生成最小运行集，已有目录只验证。llama-server-impl.dll 是 CLI 必需库，不启服务器。只在可信、不可被其他调用者改写的目录运行。测试时可用 APP858_QWEN_HOME 指定预先验好的目录。
+
+- [短进程](backend/app/local_process.py)运行前核对内存，低于 4 GiB 停止。启动时校验摘要，后续核文件状态。固定 CPU、4 线程、上下文 2048、上限 192 token、种子 858、温度 0、关闭思考和联网。调用临时目录只放本次合成输入、结构约束及答复，正常或异常回收后删除。不得投递隐私材料。进程异常崩溃后的磁盘残留需另行核查。
+- [生成协议](backend/app/generation.py)最多 5 段，提示最多 1200 UTF-8 字节。规定两个数组长度，内容和引用由模型提供。逐条严格核原文、顺序和引用，再使用核准模板。未提供自由改写或发布服务。首个 JSON 字节观测包含加载成本，不能作为纯解码首 token 延时。
+- [网关](backend/app/generation_gateway.py)按实际序列化提示字节预留预算。适配器、参数、模板及证据进入动作摘要，模拟和真实不可复用同一动作。先提交 started，再持许可锁到子进程启动。推理结束后按原调用记录结果，交接与接收另验现权。CLI 没有可信终报时保留上界。超时、半截输出、编码异常或入出不明时查原号，禁止自动重发。明确失败或拒绝进入原有失败流程。
+- [真实对照](backend/tests/qwen_lab.py)在 W11 的四个可回答检索场景调用 CPU 模型。K05 缺条件，禁止调用。其余控制与 CPU 生成分列。完整链路在独立进程完成 BGE 编码并释放，随后用 Qwen 做受限摘录。仅在本机候选交接后回读。实验未改变默认生成或数据库结构，回退时停用新开关，原有未明动作按原号查证。

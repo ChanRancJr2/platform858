@@ -1,0 +1,23 @@
+{
+  "model": "Qwen3-1.7B-Q8_0.gguf",
+  "revision": "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
+  "size": 1834426016,
+  "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a",
+  "release": "b13368",
+  "archive": "llama-b13368-bin-win-cpu-x64.zip",
+  "archive_sha256": "6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f",
+  "files": {
+    "ggml-base.dll": "71ece3f497486a5cd3c08893039b0ae44a8eae3833c157b7ef55e475ba3892c1",
+    "ggml-cpu-haswell.dll": "f172cffa8600ade4d46d8c0ea403c5f3159b48d589202cfb058a6befd2355c77",
+    "ggml-cpu-x64.dll": "d23cd00a3fe8eed14f99b91a73187f2d1e900d0ddfb8673780159d14e223d416",
+    "ggml.dll": "7e929a23a5c800668d81862aad853286cf23c828651bf8adfef38567c85fd3d7",
+    "libomp.dll": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40",
+    "LICENSE-LLVM-OpenMP": "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4",
+    "llama-cli-impl.dll": "fc92ce7540251a53e5090a2199ed5c93ef5dd07ca31e0b15793a78a5e174678d",
+    "llama-cli.exe": "56a50c65c050fb02f264f119fe9cd4ed6657624136c68ba8da573efa58410d68",
+    "llama-common.dll": "953a9c36db72f4edc162a728ef9cb9b02da7d85bbb0d1b0eaeb031a552361ebb",
+    "llama-server-impl.dll": "31923b72b5b436294df62dc2804ece4bbffc30228166bc0cad6b9e3f63b6703c",
+    "llama.dll": "626c7a7d36af55e49eafafa7027006d3acce3514330be559d9c49376d7251d8e",
+    "mtmd.dll": "987ae9aba8773228d4c0043a60f0ffff833693fc9e2c0fd6268f4f2058119ca2"
+  }
+}

@@ -1,6 +1,6 @@
 # Run from a PowerShell process with no database connection settings.
 [CmdletBinding()]
-param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector, [switch]$WithBge, [switch]$WithLexical)
+param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector, [switch]$WithBge, [switch]$WithLexical, [switch]$WithQwen)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,6 +18,7 @@ if ($env:DATABASE_URL -or $env:REDIS_URL -or $env:DOCKER_HOST -or
     throw 'Unexpected external service configuration. Use a clean terminal.'
 }
 
+if ($WithQwen) { $WithLexical = $true }
 if ($WithLexical) { $WithBge = $true }
 if ($WithBge) {
     $WithVector = $true
@@ -47,11 +48,12 @@ try {
             'tests/report_lab.py','tests/retrieval_lab.py')
     }
     if ($WithVector) {
-        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py')
+        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py','tests/generation_lab.py')
     }
     if ($WithBge) {
         $checks = @('-NoProfile', '-File', (Join-Path $root 'scripts/check-embedding.ps1'))
         if ($WithLexical) { $checks += '-WithLexical' }
+        if ($WithQwen) { $checks += '-WithQwen' }
         Invoke-CheckedProcess (Get-Process -Id $PID).Path $checks
     }
     Write-Host "Checks passed. Disposable labs requested: $($WithLabs -or $WithVector). Vector: $WithVector"

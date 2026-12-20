@@ -1,5 +1,5 @@
 # Invoked by check.ps1 in a separate PowerShell process.
-param([switch]$WithLexical)
+param([switch]$WithLexical, [switch]$WithQwen)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:APP858_ENV -ne 'test' -or $env:APP858_LAB -ne 'disposable') {
@@ -39,4 +39,10 @@ if ($WithLexical) {
     if (-not $env:APP858_LEX_HOME) { $env:APP858_LEX_HOME = Join-Path $root '.local/p065' }
     & $python -X utf8 -m pytest --tb=short -s tests/lexical_lab.py
     if ($LASTEXITCODE) { throw 'Lexical comparison failed' }
+}
+
+if ($WithQwen) {
+    if (-not $env:APP858_QWEN_HOME) { $env:APP858_QWEN_HOME = Join-Path $root '.local/p066' }
+    & $python -X utf8 -m pytest --tb=short -s tests/qwen_lab.py
+    if ($LASTEXITCODE) { throw 'Local CPU generation failed' }
 }

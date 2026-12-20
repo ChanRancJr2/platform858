@@ -321,6 +321,8 @@ def acknowledge(engine, request, ticket, output, handoff, receiver_receipt):
 
 def execute_fixture(engine, request, ticket):
     """In-process deterministic adapter. A committed start is required even for a fixture."""
+    if type(request) is not Prepared:
+        raise Conflict
     if not advance(engine, request, ticket, "started"):
         raise Conflict
     output = request.draft.copy if request.slot == "draft" else "verified"
