@@ -177,51 +177,16 @@ $env:APP858_LAB = 'disposable'
 - [计量](backend/app/metering.py) 与[账本](backend/app/call_ledger.py) 按任务、步骤顺序加锁，锁后复算次数、序列化输入字节及模拟输出单位。用量协议为单个主来源的累计、增量或完整终值。缺尾、缺序保留上界，矛盾和超额阻止新申请。合成费用按执行身份和整数分对账，与模型报告分列。
 - 恢复演练只在同一临时容器新建空库，pg_dump 和 pg_restore 走内存。恢复后先撤销会话及写资格。仅验证证据与未明阻挡，不自动放开写入。未实现跨机、文件配对、真实供应商回执与真实 Token 计价。
 
-## P06.4 本机中文嵌入与精确检索
+## P06.4–P06.6 历史实验
 
-在 Windows x64、Python 3.12、已准备好前述离线缓存的机器上，从项目根运行下列命令。该选项强制离线，包括 -WithVector 的检查。默认和 -WithVector 均无需机器学习运行库。
+本地 CPU 模型实现留在 f6164a6 供查证。当前版本不安装、不启动、不回退到本地模型。原有 WithBge、WithLexical（依赖 BGE）和 WithQwen 会明确拒绝。已有缓存不纳入工程，向量索引禁止跨编码器复用。WithVector 仍会使用合成数据验证数据库与子进程故障。
 
-~~~powershell
-.\scripts\check.ps1 -WithBge -Offline
-~~~
+## P06.7　可选的本机补件与费用演练
 
-模型和 19 个额外 wheel 属于本机先决条件。工程仓库不附带权重、下载器或环境。提前在受控环境准备下列两个只读目录。默认位于 .local/p064 下，也可设置 APP858_BGE_HOME 指向同时含这两个目录的绝对路径。首次同步与推理分离。
+Windows x64、CPython 3.12，沿用本页离线工具链、镜像和 D101 一次性测试环境。备齐 [Agent 增量清单](backend/requirements-agent-win.txt) 逐项指定版本和 SHA-256 的官方 PyPI wheel 至项目 .local/p067/wheels。可将 APP858_AGENT_HOME 指向包含 wheels 的目录。仅用无数据库、无追踪凭据的干净终端。执行 `./scripts/check.ps1 -WithAgent -Offline`。包含默认、一次性库、向量、网关及生成故障测试，无需本机模型权重。脚本使用独立 .local/agent-check 环境，离线同步基础锁并核验增量包。
 
-- model 仅放 [清单](backend/app/bge_manifest.json)中的 6 个文件。按 [BAAI 固定修订](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620)获取原始文件，逐项比对 SHA256。不要复制符号链接、整个 Hub 缓存或其他格式权重。
-- wheels 按[增量锁](backend/requirements-embedding-win.txt)取 [PyTorch 官方 CPU](https://download.pytorch.org/whl/cpu/torch/) 的 torch-2.10.0+cpu-cp312-cp312-win_amd64.whl。其余包用 PyPI 对应发行版 JSON 中 urls 的 digests.sha256 精确匹配锁中摘要，只取 files.pythonhosted.org 的匹配 wheel。基础依赖复用 backend/uv.lock。独立测试进程核对整个 wheel 集合，在 .local/p064/.venv 安装并执行 uv pip check。库版本与模型文件校验失败即停，不回源。
-- [适配器](backend/app/bge.py)使用固定 BertModel，直接读 safetensors，严格核对层参数和位置缓冲区。CPU 四线程。查询加“为这个句子生成表示以用于检索相关文章：”，文段不加。每批最多 8 段，原始输入至多 8192 字符，加指令和特殊标记后最多 512 token。取末层 CLS 并 L2 归一化。仅供受信任的本机离线进程。
-- [构建](backend/app/embedding_index.py)需要上游预先核准的完整有序清单、用途和授权修订。正文 Document.vector 必须为空元组。读取、编码、发布、编译查询各核现权，索引独立绑定单精度特征。事务持锁期间只做有界本地调用。未提供外部上传或在线推理。坏版停止使用，依据仍获准的原文重建新发行版，重新封存任务范围。禁止原地覆盖或沿用失效授权。
-- [联调](backend/tests/embedding_lab.py)同时记录原两路、RRF、同分实验、核准引用与拒绝。W11 原始固定排名断言仍在默认回归。额外实测单列 K03、K04 原始排名差异，另检验条件落在前五之外的情形。仅 [compare_ties](backend/app/vector_search.py) 使用数字与符号的同分实验，不替换默认排序。未证明能自动判断无答案、解析数学题或替代人工审批。生成仍用固定模板。
+[Agent](backend/app/agent_review.py)只接受服务端准备的单来源任务，在原任务与许可锁内复核。中断保留摘要、工具名和检查点，返回调用方后不持数据库连接等待。恢复时重新检查，业务调用仍须原网关独立预留和验权。无自主发布、无模型选工具。[实验](backend/tests/agent_lab.py)只在隔离临时库创建 agent_lab，结束删除该实验模式，业务迁移仍为 0007。[费用演练](backend/app/cloud_rehearsal.py)按隔离库策略表设置月预算、告警和停发百分比，缺配置拒绝。只有合成预占和结算，无 API 密钥和云端传输。回退时移除 -WithAgent 即可。
 
-## P06.5 中文分词、BM25 公式和前五内部重排对照
+## P06.8 云端推理契约预验
 
-从项目根运行 .\scripts\check.ps1 -WithLexical -Offline。包含前述 -WithBge 所有检查。仅此开关额外运行 [LEX-SIM 1.0](backend/tests/lexical_lab.py)，默认检索不启用实验版。基础安装不需 jieba 或 rank-bm25。
-
-本机先在 .local/p065 下准备以下原始文件，或把 APP858_LEX_HOME 设为包含二者的目录绝对路径。离线测试不代为下载。APP858_BGE_HOME 仍指向上节模型与 wheel 根目录。
-
-- [jieba 0.42.1](https://pypi.org/project/jieba/0.42.1/) 的 jieba-0.42.1.tar.gz，PKG-INFO 标明 MIT。
-- [rank-bm25 0.2.2](https://pypi.org/project/rank-bm25/0.2.2/) 的 rank_bm25-0.2.2-py3-none-any.whl，自带 Apache 2.0 许可。复用现有 NumPy。
-
-[加载器](backend/app/lexical_runtime.py)按硬编码 SHA256 核原始字节，在单独测试进程的全新临时目录只写白名单文件，逐模块核加载路径。直接从词典初始化，无共享缓存、安装脚本、Paddle、HMM 分词或额外下载。解释器可能提示 jieba 正则转义及 pkg_resources 弃用警告。升级 Python 或 setuptools 后需重新验证。
-
-[词项](backend/app/lexical.py)与[实验索引](backend/app/lexical_index.py)使用独立发行版。指纹绑定模型、分词策略、词表、映射与两个发行包摘要。发布时核准有序成员和正文。比较前再次检查授权、发行版及全体获准特征，并逐段检查新旧向量相等。沿用 0007，实验版不能交给普通检索。出现版本错配、缺行、漂移或撤权时停止，恢复前显式重核完整旧版或重建新发行版。保留旧范围失效状态。
-
-LEX-W11 记录五组实际检索的融合顺序，另外十一组为控制。LEX-ROW 按[固定顺序和期望](backend/tests/lexical_expected.json)输出目标排名及首位。LEX-METRIC 为原字词、向量、同义映射词法三路的目标名次和整次配对耗时毫秒，0 表示未入前五。缺条件及无目标项单列。LEX-TRACE 对少量合成题输出词项和目标分值。题集、策略或预期变动时保留原版，逐项复核差异，避免自动刷新期望。
-
-最后两组在原有前五内重排，保留原 RRF 分值，不能按分数再排序。explicit.v1 优先同时具有题面原子及单一主题的候选，遇预设否定词或多主题跳过这一步。实验无法核实真实语义、适用条件、引用权或无答案。仅核准目标与完整依据可交付模板，效果结论需独立复核。
-
-## P06.6 本地短进程、逐条证据核验与故障恢复
-
-仅 Windows x64，合成文字。原有 -WithVector 增加 [GEN-SIM](backend/tests/generation_lab.py) 子进程故障实验。-WithLexical 保留前述检索对照。通常先运行这两类检查。真实 CPU 模型实验使用下列独立开关，包含前面所有检查，资源不足直接报告失败。
-
-~~~powershell
-python3.12 -X utf8 scripts/prepare-qwen.py
-.\scripts\check.ps1 -WithQwen -Offline
-~~~
-
-[准备脚本](scripts/prepare-qwen.py)只读本机先决文件，不联网。在项目 .local/p066 下提前放置 [Qwen 官方 Q8_0 文件](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/tree/90862c4b9d2787eaed51d12237eafdfe7c5f6077)和 [llama.cpp b13368](https://github.com/ggml-org/llama.cpp/releases/tag/b13368) 的 Windows CPU x64 压缩包。[清单](backend/app/qwen_manifest.json)固定两者、白名单及摘要。脚本核对原件，在新的 bin 目录生成最小运行集，已有目录只验证。llama-server-impl.dll 是 CLI 必需库，不启服务器。只在可信、不可被其他调用者改写的目录运行。测试时可用 APP858_QWEN_HOME 指定预先验好的目录。
-
-- [短进程](backend/app/local_process.py)运行前核对内存，低于 4 GiB 停止。启动时校验摘要，后续核文件状态。固定 CPU、4 线程、上下文 2048、上限 192 token、种子 858、温度 0、关闭思考和联网。调用临时目录只放本次合成输入、结构约束及答复，正常或异常回收后删除。不得投递隐私材料。进程异常崩溃后的磁盘残留需另行核查。
-- [生成协议](backend/app/generation.py)最多 5 段，提示最多 1200 UTF-8 字节。规定两个数组长度，内容和引用由模型提供。逐条严格核原文、顺序和引用，再使用核准模板。未提供自由改写或发布服务。首个 JSON 字节观测包含加载成本，不能作为纯解码首 token 延时。
-- [网关](backend/app/generation_gateway.py)按实际序列化提示字节预留预算。适配器、参数、模板及证据进入动作摘要，模拟和真实不可复用同一动作。先提交 started，再持许可锁到子进程启动。推理结束后按原调用记录结果，交接与接收另验现权。CLI 没有可信终报时保留上界。超时、半截输出、编码异常或入出不明时查原号，禁止自动重发。明确失败或拒绝进入原有失败流程。
-- [真实对照](backend/tests/qwen_lab.py)在 W11 的四个可回答检索场景调用 CPU 模型。K05 缺条件，禁止调用。其余控制与 CPU 生成分列。完整链路在独立进程完成 BGE 编码并释放，随后用 Qwen 做受限摘录。仅在本机候选交接后回读。实验未改变默认生成或数据库结构，回退时停用新开关，原有未明动作按原号查证。
+全部模型推理仅面向云端，数据库、权限、向量距离和业务校验继续本地运行。当前不读取密钥，不发送请求。[固定合成协议](backend/app/cloud_contracts.py)仅生成北京站文本、嵌入、重排请求结构，验证模拟响应。用量缺失保持未知。向量使用独立的模拟编号和 512 维，不能混用旧 BGE 或未来真实索引。-WithAgent 包含临时 pgvector 的合成排序验收。云端传输、全链路授权和真实计费须另验。

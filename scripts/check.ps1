@@ -1,6 +1,6 @@
 # Run from a PowerShell process with no database connection settings.
 [CmdletBinding()]
-param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector, [switch]$WithBge, [switch]$WithLexical, [switch]$WithQwen)
+param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector, [switch]$WithBge, [switch]$WithLexical, [switch]$WithQwen, [switch]$WithAgent)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,11 +18,12 @@ if ($env:DATABASE_URL -or $env:REDIS_URL -or $env:DOCKER_HOST -or
     throw 'Unexpected external service configuration. Use a clean terminal.'
 }
 
-if ($WithQwen) { $WithLexical = $true }
-if ($WithLexical) { $WithBge = $true }
-if ($WithBge) {
+if ($WithAgent) {
     $WithVector = $true
     $Offline = $true
+}
+if ($WithBge -or $WithLexical -or $WithQwen) {
+    throw 'Local inference retired. Use -WithAgent -Offline for synthetic verification.'
 }
 $oldEnv = $env:APP858_ENV
 $oldLab = $env:APP858_LAB
@@ -50,11 +51,9 @@ try {
     if ($WithVector) {
         Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py','tests/generation_lab.py')
     }
-    if ($WithBge) {
-        $checks = @('-NoProfile', '-File', (Join-Path $root 'scripts/check-embedding.ps1'))
-        if ($WithLexical) { $checks += '-WithLexical' }
-        if ($WithQwen) { $checks += '-WithQwen' }
-        Invoke-CheckedProcess (Get-Process -Id $PID).Path $checks
+    if ($WithAgent) {
+        Invoke-CheckedProcess (Get-Process -Id $PID).Path @('-NoProfile', '-File',
+            (Join-Path $root 'scripts/check-agent.ps1'))
     }
     Write-Host "Checks passed. Disposable labs requested: $($WithLabs -or $WithVector). Vector: $WithVector"
 } finally {

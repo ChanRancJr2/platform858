@@ -1,6 +1,5 @@
-"""Opt-in, process-local CPU encoder. No Hub resolution or automatic class selection."""
+"""Legacy release identities only. Local model execution retired."""
 from hashlib import file_digest, sha256
-from importlib.metadata import version
 import json
 from math import hypot, isclose
 from pathlib import Path
@@ -40,42 +39,6 @@ def checked(vector):
 
 
 class Bge:
+    """Reject historical callers before accessing the model directory."""
     def __init__(self, root: Path):
-        verify(root)
-        if any(version(name) != v for name, v in RUNTIME.items()):
-            raise Insufficient
-        import torch
-        from safetensors.torch import load_file
-        from transformers import BertConfig, BertModel, BertTokenizerFast
-
-        torch.set_num_threads(4)
-        self.torch = torch
-        self.tokenizer = BertTokenizerFast.from_pretrained(str(root), local_files_only=True)
-        config = BertConfig.from_json_file(str(root / "config.json"))
-        self.model = BertModel(config).cpu().float()
-        state = load_file(str(root / "model.safetensors"), device="cpu")
-        # Old BERT checkpoints persist this buffer. Current BERT derives it from the config.
-        positions = state.pop("embeddings.position_ids")
-        if not torch.equal(positions, self.model.embeddings.position_ids):
-            raise Insufficient
-        self.model.load_state_dict(state, strict=True)
-        self.model.eval()
-
-    def passages(self, texts):
-        return self._encode(texts, "")
-
-    def query(self, text):
-        return self._encode((text,), PREFIX)[0]
-
-    def _encode(self, texts, prefix):
-        if not 1 <= len(texts) <= BATCH or any(
-                not isinstance(s, str) or not s.strip() or len(s) > 8192 for s in texts):
-            raise Insufficient
-        tokens = self.tokenizer([prefix+s for s in texts], padding=True, truncation=False,
-                                return_tensors="pt", verbose=False)
-        if tokens.input_ids.shape[1] > self.model.config.max_position_embeddings:
-            raise Insufficient
-        with self.torch.inference_mode():
-            cls = self.model(**tokens).last_hidden_state[:, 0]
-            normalized = self.torch.nn.functional.normalize(cls, dim=1)
-            return tuple(checked(row) for row in normalized.tolist())
+        raise Insufficient("local_inference_disabled")

@@ -1,4 +1,4 @@
-"""Single-process CPU runner for synthetic inputs. No shell, RPC, downloads or services."""
+"""Synthetic child-process fault lab only. No shell, RPC, downloads or services."""
 from contextlib import nullcontext
 import ctypes
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import monotonic
 
-from .generation import FLAGS, MANIFEST, PROFILE, response_schema
+from .generation import PROFILE, response_schema
 from .retrieval import Insufficient
 
 
@@ -139,32 +139,8 @@ def _one_process(command, payload, timeout, gate=nullcontext):
 
 
 class CpuRunner:
+    """Historical entry point kept fail-closed. There is no fallback to CPU."""
     profile = PROFILE
 
     def __init__(self, home):
-        self.bin = home.resolve() / "bin"
-        self.model = self.bin.parent / MANIFEST["model"]
-        ensure_memory()
-        if self.bin.is_symlink() or {p.name for p in self.bin.iterdir()} != set(MANIFEST["files"]):
-            raise ProcessFault("runtime_files")
-        for name, expected in MANIFEST["files"].items():
-            _verify(self.bin / name, expected)
-        if self.model.stat().st_size != MANIFEST["size"]:
-            raise ProcessFault("model_size")
-        _verify(self.model, MANIFEST["sha256"])
-        self.identity = self._identity()
-
-    def _identity(self):
-        return {p.name: (p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ino)
-                for p in (self.model, *self.bin.iterdir())}
-
-    def check(self):
-        ensure_memory()
-        if self.identity != self._identity():
-            raise ProcessFault("changed")
-
-    def run(self, payload, gate=nullcontext, timeout=90):
-        self.check()
-        cmd = [str(self.bin / "llama-cli.exe"), "-m", str(self.model), *FLAGS,
-               "-f", "input.txt", "-o", "response.txt", "--json-schema-file", "schema.json"]
-        return _one_process(cmd, payload, timeout, gate)
+        raise ProcessFault("local_inference_disabled")

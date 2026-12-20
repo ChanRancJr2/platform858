@@ -1,0 +1,57 @@
+# Optional recovery lab on Windows x64, CPython 3.12, on top of backend/uv.lock.
+# https://pypi.org/project/charset-normalizer/3.5.3/  MIT
+charset-normalizer==3.5.3 --hash=sha256:40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13
+# https://pypi.org/project/distro/1.9.0/  Apache Software License
+distro==1.9.0 --hash=sha256:7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2
+# https://pypi.org/project/httpcore2/2.18.1/  BSD-3-Clause
+httpcore2==2.18.1 --hash=sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252
+# https://pypi.org/project/httpx2/2.18.1/  BSD-3-Clause
+httpx2==2.18.1 --hash=sha256:72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372
+# https://pypi.org/project/jsonpatch/1.49/  BSD-3-Clause
+jsonpatch==1.49 --hash=sha256:2d8558b2e1cb9a5a21b8cfadb295e22d447633673773e9e74b087bd156aa76b1
+# https://pypi.org/project/jsonpointer/3.12/  BSD-3-Clause
+jsonpointer==3.12 --hash=sha256:89f391335ee2719ae72149e1bf30a4d4c7c5d92f15a3f53faa8d20cc7c6c7f19
+# https://pypi.org/project/langchain-core/1.9.5/  MIT License
+langchain-core==1.9.5 --hash=sha256:4547d020187d68b430185647b6ab07ae9005a422e42e4d7198b50b9e4e33be3f
+# https://pypi.org/project/langchain-protocol/0.0.22/  MIT License
+langchain-protocol==0.0.22 --hash=sha256:d264998a507b735320c15a7b366051cbf41e21f771bea1b03a911f2c58af02e7
+# https://pypi.org/project/langgraph/1.3.5/  MIT
+langgraph==1.3.5 --hash=sha256:4648dbd433761e0a38049e470225ad17c9163808beb1c8fabc7019f166a2dd14
+# https://pypi.org/project/langgraph-checkpoint/4.4.1/  MIT
+langgraph-checkpoint==4.4.1 --hash=sha256:d9c837ba72357cb366d83de03fd3418826b45541e4347dcad3b0f6b4e14b8a23
+# https://pypi.org/project/langgraph-checkpoint-postgres/3.3.0/  MIT
+langgraph-checkpoint-postgres==3.3.0 --hash=sha256:e53af9d85a5164ce70de8f5937edd8c68371d74eee1e1b8d64dbff7d2ad00249
+# https://pypi.org/project/langgraph-prebuilt/1.2.0/  MIT
+langgraph-prebuilt==1.2.0 --hash=sha256:a79f2561fe4731c71b406a68be92d6379e8937a7946e3c4f19b146d58ba6179e
+# https://pypi.org/project/langgraph-sdk/0.4.17/  MIT
+langgraph-sdk==0.4.17 --hash=sha256:e73b9e9bc5724fd721a39cfe7e4cb8f2d9660595e2c6eb59bb878d271e725561
+# https://pypi.org/project/langsmith/0.18.0/  MIT
+langsmith==0.18.0 --hash=sha256:60af85be6e2386dcb54f006ef2836e81639e38a6f7ddf7e81a28c06012b6d103
+# https://pypi.org/project/meteorjson/3.13.0/  MPL-2.0 AND (Apache-2.0 OR MIT)
+meteorjson==3.13.0 --hash=sha256:afa7a165b7ff59b0956ba78b7ec71362ea59d0242bd84715832b17d77e4fe877
+# https://pypi.org/project/ormsgpack/1.13.1/  Apache-2.0 OR MIT
+ormsgpack==1.13.1 --hash=sha256:dc47115ac21d739709ed50a474a60d8a1fcb92b9d7ebcdbf2f8937666c01c71f
+# https://pypi.org/project/psycopg-pool/3.3.4/  LGPL-3.0-only
+psycopg-pool==3.3.4 --hash=sha256:be97c68ac0bf7c9eb95cd9640a5844e0eff3c5151df8805894d8873f30a8cecd
+# https://pypi.org/project/pyyaml/6.0.5/  MIT License
+pyyaml==6.0.5 --hash=sha256:f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17
+# https://pypi.org/project/requests/2.34.2/  Apache Software License
+requests==2.34.2 --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+# https://pypi.org/project/requests-toolbelt/1.0.0/  Apache Software License
+requests-toolbelt==1.0.0 --hash=sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06
+# https://pypi.org/project/sniffio/1.3.1/  Apache Software License,MIT License
+sniffio==1.3.1 --hash=sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2
+# https://pypi.org/project/tenacity/9.2.1/  Apache-2.0
+tenacity==9.2.1 --hash=sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e
+# https://pypi.org/project/truststore/0.10.5/  MIT
+truststore==0.10.5 --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+# https://pypi.org/project/urllib3/2.8.1/  MIT
+urllib3==2.8.1 --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435
+# https://pypi.org/project/uuid-utils/1.3.0/  BSD-3-Clause
+uuid-utils==1.3.0 --hash=sha256:86cbcde5746708313c464316825647579b8373e5eb2f74fb28d76a5a26574eb2
+# https://pypi.org/project/websockets/17.4/  BSD-3-Clause
+websockets==17.4 --hash=sha256:dde9cd67f18803949ebf96de8aba12b8ec5ee3115e34c75a2db85a3b0a6c20d5
+# https://pypi.org/project/xxhash/4.1.0/  BSD-2-Clause
+xxhash==4.1.0 --hash=sha256:0e687251ab499b3e6efaa0ed18e65a577d805ee59d7ac5347716489f6972b7ac
+# https://pypi.org/project/zstandard/0.26.0/  BSD-3-Clause
+zstandard==0.26.0 --hash=sha256:9e8bab3f46895deceff6f1476d06023c691ba4915d3b40f593a93af30621212a
