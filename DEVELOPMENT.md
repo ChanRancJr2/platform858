@@ -212,3 +212,13 @@ Set-Location backend
 [配置窗口](backend/app/cloud_setup.py)支持仅保存、保存并验证待测项、删除本机副本。已保存后两项留空可复用。验证仅由用户在本机明确确认额度后触发。已有回执不重发，未明先核账。历史通过记录不证明轮换后的新凭据拥有相同权限。删除本机凭据不撤销云端 Key，也不删除回执。
 
 [凭据存储](backend/app/cloud_vault.py)用 Windows 当前用户 DPAPI 加密空间 ID 和通用密钥。仅将加密字节写入被 Git 忽略的 .local/p069/beijing.dpapi，回读核对后原子替换。其他以同一用户权限运行的进程仍可能解密。不要同步 .local、记录密钥或提交凭据。开窗不解密，不自动联网。只用于本机开发，其他主机和生产环境需单独配置。
+
+## P06.10 固定合成材料的端到端评测
+
+在工程根执行 `.\scripts\check.ps1 -WithAgent -Offline`，沿用上文的本地 wheel 缓存和一次性数据库要求。默认回归、向量实验与 Agent 实验均不访问模型服务。[平台联调](backend/tests/platform_lab.py)覆盖 512 维向量、精确余弦与 BM25、证据排序、预算、摘录、候选交接和 HTTP 撤权。超时禁止重发，撤权前后均不得绕过交付校验。模拟向量和真实向量的版本标识分开。
+
+从 backend 目录在已同步的开发环境运行 `.\.venv\Scripts\python.exe -X utf8 -m tests.review_report`，生成本机 .local/p06-offline/index.html 与图卡、字幕、文稿和逐题记录。已有输出不覆盖。已有完整实测回执时可加 `--include-receipts` 单独生成 .local/p06-report。此命令只读回执，不发送请求。逐题用时为单次回放，人工质量、工时和实际费用另核。媒体仅处理标注轨，图卡与文稿均为待审模板。可信问答限白名单意图与同版获准事实。
+
+[一次性实测](backend/tests/beijing_once.py)仅限获准的北京开发机。前提为本人确认两个模型赠额充足、免费用完即停、仅三题合成材料，并有单次授权。普通检查脚本不设置 APP858_P0610_ONCE 或收集该文件。授权操作员在独立进程设 APP858_ENV=test、APP858_LAB=disposable、APP858_P0610_ONCE=confirmed-beijing-free-only，使用 backend 虚拟环境运行 `python -X utf8 -m pytest -x --tb=no tests/beijing_once.py`。禁止在其他副本重跑。三次向量批次只取程序内固定字符串，每次三条，独立记录。三次 qwen-flash 摘录通过 0007 账本，要求匹配精确引用及终报。每次至多 256 输出 token。外部请求没有自动重试或重定向。独占目录 .local/p0610 保存操作摘要与固定合成样例的结果，保留原件。此锁只覆盖同一工作区，跨机器或生产需共享调度与持久账本。
+
+回退时关闭本次实验入口，保留回执按原动作对账，不复用已撤权草稿。可在独立副本回到上一个凭据管理提交运行离线检查。没有生产迁移、默认模型切换或新增依赖。

@@ -37,20 +37,26 @@ def search(reporting):
 
 @pytest.fixture
 def accepted_input(search, file, sample):
+    return seed_input(search, file, sample)
+
+
+def seed_input(search, file, sample, *, pair=None):
     scope, d = file
     task, _, _ = sample
     # The final chunk is the only positive match. A different parser has an unrelated strong hit.
     d.update(release=uuid4(), attempt=uuid4(), alt=uuid4())
-    docs = {d["body"]: Document(d["chunk"], "限本期基础班", (0., 1.))}
+    first = pair[0] if pair else ("限本期基础班", (0., 1.))
+    docs = {d["body"]: Document(d["chunk"], *first)}
     with search.begin() as c:
         c.execute(text("SET LOCAL search_path=p032_v1,pg_catalog,pg_temp"))
         src = Source(scope, change(c, scope, d), d["parser"])
         c.execute(text("UPDATE version_ref SET digest=:hash WHERE id=:body"),
                   dict(d, hash=digest(asdict(docs[d["body"]]))))
         rows = []
-        for i in range(2, 102):
+        for i in range(2, 3 if pair else 102):
             ref, key = uuid4(), uuid4()
-            doc = Document(key, "含两节答疑" if i == 101 else "背景", (1., 0.) if i == 101 else (0., 1.))
+            fields = pair[1] if pair else (("含两节答疑", (1., 0.)) if i == 101 else ("背景", (0., 1.)))
+            doc = Document(key, *fields)
             docs[ref] = doc
             rows.append(dict(d, ref=ref, key=key, pos=i, hash=digest(asdict(doc))))
         c.execute(text("""
