@@ -49,6 +49,7 @@ def verify_remaining(approved, *, confirmed=False):
 def overview(book):
     """Read-only: inspect bounded local statuses, never call a provider."""
     from .cloud_directory import PROJECTS, CAPABILITIES, for_project
+    from .media_batch import history
 
     def page(name, title, headings, height):
         frame = ttk.Frame(book, padding=16)
@@ -62,7 +63,7 @@ def overview(book):
         return frame, view
 
     pf, projects = page("  六个项目  ", "共用 04 的北京通用密钥  ·  六项目规划", [
-        ("项目", 155), ("场景", 190), ("已实测的共用接口", 135), ("待测能力（不含可选）", 270)], 6)
+        ("项目", 155), ("场景", 190), ("已实测的共用接口", 315), ("待测能力（不含可选）", 380)], 6)
     ttk.Label(pf, text="模型接口通过仅表示合成请求成功。各项目业务链路仍须分别联调。").pack(anchor="w", pady=12)
     ttk.Label(pf, text="切换到「模型清单」查看具体模型、对应项目与可选能力。").pack(anchor="w")
     mf, models = page("  模型清单  ", "接口验证记录  ·  打开此页不会发出请求", [
@@ -73,6 +74,7 @@ def overview(book):
         projects.delete(*projects.get_children())
         models.delete(*models.get_children())
         status = {k: outcome(k) for k in probe.MODELS}
+        status.update(history())
         for code, (name, use) in PROJECTS.items():
             items = for_project(code)
             ok = [CAPABILITIES[k].label for k in items if status.get(k) == "verified"]
@@ -82,7 +84,7 @@ def overview(book):
                                                 "、".join(later) or "—"))
         for kind, item in CAPABILITIES.items():
             state = status.get(kind)
-            label = {"verified": "已通过 · 合成样例", "pending": "待验证",
+            label = {"verified": "已通过 · 合成样例", "reviewed": "已校字 · 待核账", "pending": "待验证",
                      "check_original": "核对原记录"}.get(state, "未实测")
             models.insert("", "end", values=(item.label, item.model, " ".join(item.projects), item.phase, label))
     refresh()

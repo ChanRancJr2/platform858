@@ -222,3 +222,11 @@ Set-Location backend
 [一次性实测](backend/tests/beijing_once.py)仅限获准的北京开发机。前提为本人确认两个模型赠额充足、免费用完即停、仅三题合成材料，并有单次授权。普通检查脚本不设置 APP858_P0610_ONCE 或收集该文件。授权操作员在独立进程设 APP858_ENV=test、APP858_LAB=disposable、APP858_P0610_ONCE=confirmed-beijing-free-only，使用 backend 虚拟环境运行 `python -X utf8 -m pytest -x --tb=no tests/beijing_once.py`。禁止在其他副本重跑。三次向量批次只取程序内固定字符串，每次三条，独立记录。三次 qwen-flash 摘录通过 0007 账本，要求匹配精确引用及终报。每次至多 256 输出 token。外部请求没有自动重试或重定向。独占目录 .local/p0610 保存操作摘要与固定合成样例的结果，保留原件。此锁只覆盖同一工作区，跨机器或生产需共享调度与持久账本。
 
 回退时关闭本次实验入口，保留回执按原动作对账，不复用已撤权草稿。可在独立副本回到上一个凭据管理提交运行离线检查。没有生产迁移、默认模型切换或新增依赖。
+
+## P06.11 合成板书与语音回环
+
+Windows、Edge 与 Playwright 环境使用已安装的 web 依赖。工程根运行 `node web/tests/media-board.mjs` 生成固定板书和截轴反例。输出目录 .local/p0611-input 采用独占写入。不同的字体和浏览器可能影响 PNG 字节，版本不匹配需要重新审图。运行 `node web/tests/media-preview.mjs --smoke` 用测试音在浏览器内验证封装和解码。默认 pytest 使用合成响应，覆盖并发提交、超时、公式符号、限定语、截轴和音频完整性。
+
+在 backend 虚拟环境运行 `python -m app.media_batch` 查看工作区回执。实测使用已安装 requirements-agent-win.txt 锁定 websockets 的隔离解释器，入口另需 `--confirmed-free-only`，仅限经授权、逐型号确认北京赠额和免费用完即停之后使用。计划七次，依次为一张公式识别、两张画面理解及两对实时朗读和转写。输入限定为固定板书、短句和本批流式音频，图像和 WAV 直接传 Data URI。qwen4-max 负责公式与画面，qwen-audio-3.1-realtime-flash 经 WSS 发起单轮朗读，qwen3-asr-flash 回听。每个动作发前写盘，首个异常停止。保留 .local/p0611 及原动作，按原回执查证。
+
+全批核验通过或既有示意句完成听校后，根目录执行 `node web/tests/media-preview.mjs --export`，重新核对动作、请求摘要和产物，合并两段单声道 WAV，按采样数生成字幕。浏览器将带字幕的板书与音轨封装为 WebM，复查画幅、两段声音、字幕底色切换及音频时长后保存本机待审样片。仅第二句“仅做示意”与“仅作示意”的同音差异支持听校样片。原动作、输入、响应摘要、音频和原文须与独立听校记录逐项一致。严格验收仍拦截该差异，原始回执与计量状态独立保留。导出只读历史数据。时间点表示分段边界，逐字对齐需另验。回退到 28ef560 可停用该入口，保留本机历史。
