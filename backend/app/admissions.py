@@ -26,6 +26,7 @@ class Brief:
     release: UUID
     query: Query
     index: vector_search.Pin | None = None
+    gateway: bool = False
 
     @property
     def strategy(self):
@@ -34,6 +35,8 @@ class Brief:
     @property
     def ceiling(self):
         fields = asdict(self)
+        if not self.gateway:
+            del fields["gateway"]
         if self.index is None:
             del fields["index"]  # Keep the 0005 acceptance digest byte-compatible.
         return digest((self.strategy, fields))
@@ -82,7 +85,7 @@ def publish_index(conn, release, sources, docs, encoder, dim):
     return frozen
 
 
-def _validated(conn, job):
+def _validated(conn, job, *, states=("running",), writer=True):
     conn.execute(text("SET LOCAL lock_timeout='3s'"))
     task, brief = job.task, job.brief
     if not lock_authorized(conn, task, job.recovery, admissions=True):
@@ -104,12 +107,12 @@ def _validated(conn, job):
         JOIN p032_v1.attempt a ON a.id=:attempt AND a.step_id=:step
         WHERE g.id=:grant AND v.kind='ceiling' AND v.org_id=:org AND v.digest=:ceiling
           AND r.kind='retrieval_release' AND r.org_id=:org AND r.owner_module='04'
-          AND a.can_write AND a.recovery_id=:recovery
-          AND t.status='running' AND t.revision=:revision
+          AND a.can_write=:writer AND a.recovery_id=:recovery
+          AND t.status=ANY(:states) AND t.revision=:revision
         FOR UPDATE OF a
     """), dict(release=brief.release, attempt=job.attempt, step=task.step, grant=task.grant,
                org=task.org, ceiling=brief.ceiling, recovery=job.recovery,
-               revision=job.revision)).one_or_none()
+               revision=job.revision, states=list(states), writer=writer)).one_or_none()
     if not header:
         raise Insufficient
     groups = [inventory(conn, s) for s in sources]
@@ -148,7 +151,7 @@ def _store(conn, job, ceiling, members, draft):
     return params["rid"]
 
 
-def _prepare(engine, job: Job, read):
+def prepare_sources(engine, job: Job, read):
     """The reader resolves content versions, never caller-provided text. No network handoff."""
     with engine.begin() as conn:
         ceiling, members = _validated(conn, job)
@@ -177,6 +180,11 @@ def _prepare(engine, job: Job, read):
         docs.append(doc)
     draft = (assemble(tuple(docs), job.brief.query, ranking) if ranking
              else prepare(tuple(docs), job.brief.query))
+    return ceiling, members, tuple(docs), draft
+
+
+def _prepare(engine, job: Job, read):
+    ceiling, members, _, draft = prepare_sources(engine, job, read)
     with engine.begin() as conn:
         if _validated(conn, job) != (ceiling, members):
             raise Insufficient
@@ -195,6 +203,8 @@ def _prepare(engine, job: Job, read):
 
 def run(engine, job: Job, read):
     """Close only the matching live attempt on a definitive rejection. DB faults propagate."""
+    if job.brief.gateway:
+        raise Insufficient
     try:
         return _prepare(engine, job, read)
     except Insufficient:

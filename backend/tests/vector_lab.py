@@ -63,7 +63,7 @@ def register(c, d, frozen):
 
 
 @pytest.fixture
-def indexed(vectors, accepted_input):
+def indexed(vectors, accepted_input, request):
     job, docs, d = accepted_input
     src, = job.brief.sources
     # Index a teaching-only edition with a strong hit. It is absent from the admissions ceiling.
@@ -85,7 +85,8 @@ def indexed(vectors, accepted_input):
         release = register(c, d, frozen)
         assert publish_index(c, release, sources, all_docs, frozen.encoder, 2) == frozen
         subset = pg.pin(members, docs, frozen.encoder, 2)
-        brief = replace(job.brief, release=release, index=subset)
+        brief = replace(job.brief, release=release, index=subset,
+                        gateway=getattr(request, "param", False))
         c.execute(text("UPDATE p032_v1.version_ref SET digest=:hash WHERE id=:ceiling"),
                   dict(d, hash=brief.ceiling))
         assert claim(c, job.task, job.recovery, job.attempt, 1, admissions=True)

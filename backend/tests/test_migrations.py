@@ -203,10 +203,20 @@ def test_authorized_retrieval_schema():
 
 
 def test_pgvector_schema():
-    up, stmts = render(command.upgrade, "head")
+    up, stmts = render(command.upgrade, "0006")
     check_dependencies(stmts, expected=152)
     assert "public.vector_norm" in up
     down, _ = render(command.downgrade, "0006:0005")
     restore, _ = render(command.upgrade, "0005:0006", "restore=held")
     assert down.count("SET SCHEMA p06_vector_held") == 2
     assert restore.count("SET SCHEMA p032_v1") == 2
+
+
+def test_call_schema():
+    up, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=169)
+    assert "ux_one_outcome" in up
+    down, _ = render(command.downgrade, "0007:0006")
+    restore, _ = render(command.upgrade, "0006:0007", "restore=held")
+    assert down.count("SET SCHEMA p06_calls_held") == 11
+    assert restore.count("SET SCHEMA p032_v1") == 11

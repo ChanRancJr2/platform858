@@ -23,7 +23,7 @@ class ImpactAccess:
                 conn.execute(text("SET LOCAL statement_timeout='2s'"))
                 return conn.scalar(text("""
                     SELECT version_num FROM public.platform858_revision
-                    WHERE version_num IN ('0003','0004','0005','0006') AND NOT EXISTS (
+                    WHERE version_num IN ('0003','0004','0005','0006','0007') AND NOT EXISTS (
                         SELECT 1 FROM unnest(ARRAY[
                             'suspension','permit_scope','asset_version','asset','applicability',
                             'permit_decision','evidence','actual_use','use_target',
