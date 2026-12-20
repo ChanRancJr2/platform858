@@ -1,4 +1,4 @@
-"""Transaction primitives for the single-step, no-side-effect P04 exercise."""
+"""Transaction primitives for the single-step rehearsal and admissions preparation."""
 
 from dataclasses import dataclass
 from uuid import UUID
@@ -28,7 +28,7 @@ class AcceptedTask:
     basis: frozenset[GrantBasis]
 
 
-def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, read_only=False) -> bool:
+def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, read_only=False, admissions=False) -> bool:
     if not conn.in_transaction() or conn.get_isolation_level() != "READ COMMITTED":
         raise RuntimeError("a READ COMMITTED transaction is required")
     if conn.connection.driver_connection.autocommit:
@@ -39,7 +39,8 @@ def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, rea
     if len(scope_ids) != len(task.basis) or kinds != {"account", "role", "member"}:
         return False
 
-    params = {**vars(task), "scopes": list(scope_ids), "recovery": recovery}
+    action, purpose = ("prepare_draft", "admissions") if admissions else ("verify_input", "rehearsal")
+    params = {**vars(task), "action": action, "purpose": purpose, "scopes": list(scope_ids), "recovery": recovery}
     # Revocation must take conflicting locks in the same order, including the
     # parent grant before appending a grant_revocation.
     locked = conn.scalars(text("""
@@ -69,11 +70,11 @@ def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, rea
             WHERE g.id = :grant AND g.input_id = :input_id AND g.issued_ref = :issued_ref
               AND g.account_id = :account AND g.person_id = :person
               AND a.org_id = :org AND e.org_id = :org AND b.id = :recovery
-              AND g.action_key = 'verify_input' AND g.purpose = 'rehearsal'
+              AND g.action_key = :action AND g.purpose = :purpose
               AND t.id = :task AND t.owner_module = '04'
               AND NOT EXISTS (SELECT 1 FROM p032_v1.grant_revocation WHERE grant_id = g.id)
               AND NOT EXISTS (SELECT 1 FROM p032_v1.task_step
-                              WHERE task_id = t.id AND (id <> :step OR step_key <> 'verify_input'))
+                              WHERE task_id = t.id AND (id <> :step OR step_key <> :action))
         )
     """), params)
     if not authorized:
@@ -94,9 +95,10 @@ def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, rea
     } == task.basis
 
 
-def claim(conn: Connection, task: AcceptedTask, recovery: UUID, attempt: UUID, revision: int) -> bool:
+def claim(conn: Connection, task: AcceptedTask, recovery: UUID, attempt: UUID, revision: int, *,
+          admissions=False) -> bool:
     """Reserve the writer. The caller must commit before dispatching any work."""
-    if not lock_authorized(conn, task, recovery):
+    if not lock_authorized(conn, task, recovery, admissions=admissions):
         return False
     params = dict(task=task.task, step=task.step, recovery=recovery, attempt=attempt, rev=revision)
     updated = conn.execute(text("""

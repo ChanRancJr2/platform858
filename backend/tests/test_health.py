@@ -68,6 +68,8 @@ def test_no_rehearsal_access_in_local_mode(monkeypatch):
     monkeypatch.setenv("APP858_ENV", "local")
     with pytest.raises(RuntimeError, match="test-only"):
         create_app(task_access=object())
+    with pytest.raises(RuntimeError, match="test-only"):
+        create_app(drafts=object())
 
 
 @pytest.mark.anyio

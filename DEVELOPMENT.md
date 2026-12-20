@@ -134,3 +134,21 @@ $env:APP858_LAB='disposable'
 - 独立验证命令在 backend 目录执行，设置 APP858_ENV=test 和 APP858_LAB=disposable 后运行 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/report_lab.py。使用 Compose 临时数据库、受限查询角色和本机回环 Web。测试内 pg_dump 仅导出本次临时库至内存，pg_restore 只还原到同容器新建的空库。先注入损坏归档并验证没有残留表，再还原完整归档，作废旧会话，复算结果，校验隔离记录。不会留下备份文件或常驻服务。此项验证不涵盖文件存储、跨机容灾或实际业务库恢复。
 
 [报告页](web/src/LearningReport.tsx) 只在注入测试服务时开放 /learning-lab。[Edge 用例](web/tests/learning-lab.mjs) 为两种身份各建独立浏览器上下文，注入合成会话，核对快照号、上下版切换、窄屏布局和失权后的清屏。会话签发另由 P04 浏览器用例验证。单独验证报告页前须先在 web 目录完成 npm.cmd run build。浏览器不会接收数据库密码或原始作答明细。
+
+## P06.1 授权检索与招生候选
+
+- [0005](backend/migrations/versions/0005_search.sql) 新增获准集合、来源决定、去重成员、检索轮和逐路明细。共 60 张业务表、149 条外键。停写并留备份后，单步回退 0005:0004 将五张表移到 p06_search_held，直接重建会被拒绝。核对留存表、任务版本与现权后，使用 -x restore=held upgrade 0004:0005。恢复证据不会自动重开访问。普通启动继续关闭实验接口。
+- [检索](backend/app/retrieval.py) 仅处理服务器限定的合成文本与固定向量。BM25 单字和英文数字词项，精确余弦，RRF 取前 5。正分入榜，名次从 1 开始，同分按段号。模板只引用事先核准的条件与目标。五渠道均为文字占位候选，不含成片和发布操作。未安装向量扩展或模型。
+- [任务](backend/app/admissions.py) 绑定一个授权简报、输入版本、尝试和许可版本。实验假定版本目录与简报由可信上游冻结，内容按引用从受控内存取得。离开数据库锁后计算，写入前重新核对全部成员与权限。成功一次写入结果和有序依据。确定拒绝时关闭匹配尝试。数据库故障回滚，先查原任务。未接模型或带外部效果的操作，禁止将该重试方式套用到未明调用。
+- [候选查询](backend/app/admissions_api.py) 在注入测试数据时提供 GET /api/v1/drafts/{rid}。按当前会话、受托身份、整版许可、历史版本、候选摘要和引用顺序复验。只返回候选及引用坐标，不返回原始语料、词频和向量。正文在实验进程内，重启后不能靠数据库摘要还原原文。
+- [W11-SIM 1.0](backend/tests/w11_sim.csv) 全部为 2026-12-19 的合成样例。以结构化夹具执行两轮，保留待人工复核字段。运行时校验清单指纹，发现缺题、错版或两轮观察不一致时阻断。仅有规则及检索测试证据，未测真实语义检索、视听理解或生成质量。
+
+完整复验在工程根运行 .\scripts\check.ps1 -WithLabs -Offline。单独运行下列命令需先按本文安装锁定依赖。只有最后一条启动一次性 PostgreSQL 与回环服务。
+
+~~~powershell
+Set-Location backend
+$env:APP858_ENV = 'test'
+.\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/test_retrieval.py tests/test_w11.py
+$env:APP858_LAB = 'disposable'
+.\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/retrieval_lab.py
+~~~

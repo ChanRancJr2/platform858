@@ -184,10 +184,19 @@ def test_impact_schema():
 
 
 def test_reporting_schema():
-    up, stmts = render(command.upgrade, "head")
+    up, stmts = render(command.upgrade, "0004")
     check_dependencies(stmts, expected=137)
     assert "fk_series_rule" in up
     down, _ = render(command.downgrade, "0004:0003")
     restore, _ = render(command.upgrade, "0003:0004", "restore=held")
     assert down.count("SET SCHEMA p05_reports_held") == 5
+    assert restore.count("SET SCHEMA p032_v1") == 5
+
+
+def test_authorized_retrieval_schema():
+    _, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=149)
+    down, _ = render(command.downgrade, "0005:0004")
+    restore, _ = render(command.upgrade, "0004:0005", "restore=held")
+    assert down.count("SET SCHEMA p06_search_held") == 5
     assert restore.count("SET SCHEMA p032_v1") == 5

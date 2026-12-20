@@ -13,22 +13,26 @@ from fastapi.staticfiles import StaticFiles
 from .snapshots import TaskAccess, task_router
 from .sessions import SessionLab, session_router
 from .impact_api import ImpactAccess, impact_router
+from .admissions_api import DraftAccess, draft_router
 from .learning_api import LearningAccess, learning_router
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 
 def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None,
-               impact: ImpactAccess | None = None, learning: LearningAccess | None = None) -> FastAPI:
+               impact: ImpactAccess | None = None, drafts: DraftAccess | None = None,
+               learning: LearningAccess | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
-    if any(x is not None for x in (task_access, sessions, impact, learning)):
+    if any(x is not None for x in (task_access, sessions, impact, learning, drafts)):
         if os.getenv("APP858_ENV") != "test":
             raise RuntimeError("task rehearsal is test-only")
+    if drafts is not None:
+        app.include_router(draft_router(drafts))
     if learning is not None:
         app.include_router(learning_router(learning))
     if impact is not None:
@@ -66,10 +70,10 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
     @app.get("/api/v1/health/ready")
     def ready(request: Request):
-        if learning is not None and learning.ready() and (impact is None or impact.ready()):
-            return {"status": "ready", "service": "learning", "revision": "0004"}
-        if learning is None and impact is not None and (revision := impact.revision()):
-            return {"status": "ready", "service": "impact", "revision": revision}
+        configured = {"drafts": drafts, "learning": learning, "impact": impact}
+        versions = {name: access.revision() for name, access in configured.items() if access is not None}
+        if versions and None not in versions.values() and len(set(versions.values())) == 1:
+            return {"status": "ready", "service": next(iter(versions)), "revision": next(iter(versions.values()))}
         return JSONResponse(
             status_code=503,
             content={

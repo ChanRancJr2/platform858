@@ -161,10 +161,10 @@ def test_cannot_publish_partial_snapshot(reporting, setup):
 
 
 @contextmanager
-def serve(access):
+def serve(access=None, *, drafts=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        app = create_app(learning=access)
+        app = create_app(learning=access, drafts=drafts)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error"))
         thread = Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)
         thread.start()

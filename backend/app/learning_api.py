@@ -20,6 +20,9 @@ class LearningAccess:
     teacher_role: UUID
 
     def ready(self):
+        return self.revision() is not None
+
+    def revision(self):
         try:
             with self.engine.begin() as conn:
                 conn.execute(text("SET LOCAL statement_timeout='2s'"))
@@ -28,9 +31,10 @@ class LearningAccess:
                         p032_v1.identity_decision, p032_v1.report_snapshot, p032_v1.report_series,
                         p032_v1.version_ref, p032_v1.learning_batch LIMIT 0
                 """))
-                return conn.scalar(text("SELECT version_num FROM public.platform858_revision")) == "0004"
+                return conn.scalar(text("SELECT version_num FROM public.platform858_revision "
+                                        "WHERE version_num IN ('0004','0005')"))
         except SQLAlchemyError:
-            return False
+            return None
 
 
 def authorize(conn, access, token):
