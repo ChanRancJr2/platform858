@@ -176,3 +176,19 @@ $env:APP858_LAB = 'disposable'
 - [调用](backend/app/gateway.py) 固定任务输入和步骤内动作。准备、预留、发出、入口接收、开始、终报、候选与交接、确认各有独立边界。任务交付完成前不返回正文。历史证据为摘要及来源引用，生成内容不保存在日志里。已发出后超时查原号，禁止自动重发。受信编辑对确认失败的单一生成动作审批重试，重新核权和预算后创建新尝试。未提供生产审批接口。
 - [计量](backend/app/metering.py) 与[账本](backend/app/call_ledger.py) 按任务、步骤顺序加锁，锁后复算次数、序列化输入字节及模拟输出单位。用量协议为单个主来源的累计、增量或完整终值。缺尾、缺序保留上界，矛盾和超额阻止新申请。合成费用按执行身份和整数分对账，与模型报告分列。
 - 恢复演练只在同一临时容器新建空库，pg_dump 和 pg_restore 走内存。恢复后先撤销会话及写资格。仅验证证据与未明阻挡，不自动放开写入。未实现跨机、文件配对、真实供应商回执与真实 Token 计价。
+
+## P06.4 本机中文嵌入与精确检索
+
+在 Windows x64、Python 3.12、已准备好前述离线缓存的机器上，从项目根运行下列命令。该选项强制离线，包括 -WithVector 的检查。默认和 -WithVector 均无需机器学习运行库。
+
+~~~powershell
+.\scripts\check.ps1 -WithBge -Offline
+~~~
+
+模型和 19 个额外 wheel 属于本机先决条件。工程仓库不附带权重、下载器或环境。提前在受控环境准备下列两个只读目录。默认位于 .local/p064 下，也可设置 APP858_BGE_HOME 指向同时含这两个目录的绝对路径。首次同步与推理分离。
+
+- model 仅放 [清单](backend/app/bge_manifest.json)中的 6 个文件。按 [BAAI 固定修订](https://huggingface.co/BAAI/bge-small-zh-v1.5/tree/7999e1d3359715c523056ef9478215996d62a620)获取原始文件，逐项比对 SHA256。不要复制符号链接、整个 Hub 缓存或其他格式权重。
+- wheels 按[增量锁](backend/requirements-embedding-win.txt)取 [PyTorch 官方 CPU](https://download.pytorch.org/whl/cpu/torch/) 的 torch-2.10.0+cpu-cp312-cp312-win_amd64.whl。其余包用 PyPI 对应发行版 JSON 中 urls 的 digests.sha256 精确匹配锁中摘要，只取 files.pythonhosted.org 的匹配 wheel。基础依赖复用 backend/uv.lock。独立测试进程核对整个 wheel 集合，在 .local/p064/.venv 安装并执行 uv pip check。库版本与模型文件校验失败即停，不回源。
+- [适配器](backend/app/bge.py)使用固定 BertModel，直接读 safetensors，严格核对层参数和位置缓冲区。CPU 四线程。查询加“为这个句子生成表示以用于检索相关文章：”，文段不加。每批最多 8 段，原始输入至多 8192 字符，加指令和特殊标记后最多 512 token。取末层 CLS 并 L2 归一化。仅供受信任的本机离线进程。
+- [构建](backend/app/embedding_index.py)需要上游预先核准的完整有序清单、用途和授权修订。正文 Document.vector 必须为空元组。读取、编码、发布、编译查询各核现权，索引独立绑定单精度特征。事务持锁期间只做有界本地调用。未提供外部上传或在线推理。坏版停止使用，依据仍获准的原文重建新发行版，重新封存任务范围。禁止原地覆盖或沿用失效授权。
+- [联调](backend/tests/embedding_lab.py)同时记录原两路、RRF、同分实验、核准引用与拒绝。W11 原始固定排名断言仍在默认回归。额外实测单列 K03、K04 原始排名差异，另检验条件落在前五之外的情形。仅 [compare_ties](backend/app/vector_search.py) 使用数字与符号的同分实验，不替换默认排序。未证明能自动判断无答案、解析数学题或替代人工审批。生成仍用固定模板。

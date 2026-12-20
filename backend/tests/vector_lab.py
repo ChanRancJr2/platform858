@@ -223,6 +223,30 @@ def test_independent_editions_and_restore(vectors, indexed):
     print("0006 -> 0005 -> 0006 vector identities, coordinates and original ranks retained")
 
 
+def register_case(vectors, scope, permit, d, items):
+    # Each case owns a distinct parser and content references. Preserve local tie ordering.
+    keys = sorted(doc.chunk for doc in items)
+    aliases = dict(zip(keys, sorted(uuid4() for _ in keys), strict=True))
+    docs = {uuid4(): replace(doc, chunk=aliases[doc.chunk]) for doc in items}
+    parser = uuid4()
+    src = Source(scope, permit, parser)
+    with vectors.begin() as c:
+        c.execute(text("SET LOCAL search_path=p032_v1,pg_catalog,pg_temp"))
+        c.execute(text("""
+            INSERT INTO version_ref VALUES
+            (:p,:org,'04','parser',gen_random_uuid(),1,:source,gen_random_uuid(),'w11-parser',now())
+        """), dict(d, p=parser))
+        for pos, (ref, doc) in enumerate(docs.items(), 1):
+            row = dict(d, ref=ref, key=doc.chunk, p=parser, pos=pos, hash=digest(asdict(doc)))
+            c.execute(text("""
+                INSERT INTO version_ref VALUES
+                (:ref,:org,'04','text',gen_random_uuid(),1,:source,gen_random_uuid(),:hash,now())
+            """), row)
+            c.execute(text("INSERT INTO chunk VALUES (:key,:version,:page,:p,:pos,:ref)"), row)
+        members = inventory(c, src)
+    return aliases, docs, src, members
+
+
 def test_w11_python_vs_pgvector(vectors, file):
     """Rebuild synthetic indexes for the five retrieval cases. Other controls run on both sides."""
     from app.admissions import Brief
@@ -235,26 +259,8 @@ def test_w11_python_vs_pgvector(vectors, file):
     observed = []
 
     def sql_prepare(items, query, k):
-        # Each case owns a distinct parser and content references. Preserve local tie ordering.
-        keys = sorted(doc.chunk for doc in items)
-        aliases = dict(zip(keys, sorted(uuid4() for _ in keys), strict=True))
-        docs = {uuid4(): replace(doc, chunk=aliases[doc.chunk]) for doc in items}
-        parser = uuid4()
-        src = Source(scope, permit, parser)
+        aliases, docs, src, members = register_case(vectors, scope, permit, d, items)
         with vectors.begin() as c:
-            c.execute(text("SET LOCAL search_path=p032_v1,pg_catalog,pg_temp"))
-            c.execute(text("""
-                INSERT INTO version_ref VALUES
-                (:p,:org,'04','parser',gen_random_uuid(),1,:source,gen_random_uuid(),'w11-parser',now())
-            """), dict(d, p=parser))
-            for pos, (ref, doc) in enumerate(docs.items(), 1):
-                row = dict(d, ref=ref, key=doc.chunk, p=parser, pos=pos, hash=digest(asdict(doc)))
-                c.execute(text("""
-                    INSERT INTO version_ref VALUES
-                    (:ref,:org,'04','text',gen_random_uuid(),1,:source,gen_random_uuid(),:hash,now())
-                """), row)
-                c.execute(text("INSERT INTO chunk VALUES (:key,:version,:page,:p,:pos,:ref)"), row)
-            members = inventory(c, src)
             frozen = pg.pin(members, docs, "w11.sim.v1", 2)
             release = register(c, d, frozen)
             publish_index(c, release, (src,), docs, frozen.encoder, 2)

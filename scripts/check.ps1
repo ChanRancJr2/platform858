@@ -1,6 +1,6 @@
 # Run from a PowerShell process with no database connection settings.
 [CmdletBinding()]
-param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector)
+param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector, [switch]$WithBge)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,6 +18,10 @@ if ($env:DATABASE_URL -or $env:REDIS_URL -or $env:DOCKER_HOST -or
     throw 'Unexpected external service configuration. Use a clean terminal.'
 }
 
+if ($WithBge) {
+    $WithVector = $true
+    $Offline = $true
+}
 $oldEnv = $env:APP858_ENV
 $oldLab = $env:APP858_LAB
 Push-Location $root
@@ -43,6 +47,9 @@ try {
     }
     if ($WithVector) {
         Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py')
+    }
+    if ($WithBge) {
+        Invoke-CheckedProcess (Get-Process -Id $PID).Path @('-NoProfile', '-File', (Join-Path $root 'scripts/check-embedding.ps1'))
     }
     Write-Host "Checks passed. Disposable labs requested: $($WithLabs -or $WithVector). Vector: $WithVector"
 } finally {

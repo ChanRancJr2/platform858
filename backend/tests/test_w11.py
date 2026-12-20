@@ -37,7 +37,7 @@ def compare(ids, results, variants=(3, 5)):
             raise ValueError("review changed observation")
 
 
-def observe(name, k, prepare=prepare):
+def observe(name, k, prepare=prepare, *, rank_probe=None):
     # Fixed source annotations, in milliseconds for media and original units for the axis.
     if name in {"K01", "K02", "K10", "H02"}:
         source, track, start, end, left, right, expected = {
@@ -90,14 +90,21 @@ def observe(name, k, prepare=prepare):
                 prepare(docs, q, k)
             return "insufficient"
         draft = prepare((*docs, Document(a, "仅限等宽", (0., 1.))), q, k)
-        assert draft.ranks.fused == ((b, 2/61),)
+        if rank_probe:
+            rank_probe(name, draft, b)
+        else:
+            assert draft.ranks.fused == ((b, 2/61),)
         assert draft.basis == (a, b) and "仅限等宽，卷积呈三角形" in draft.copy
         return "rank E2 / basis E1 E2"
     if name == "K03":
         docs = (Document(c, "宽2和3，完全重叠平顶[2,3]", feature),
                 Document(a, "宽1和3，平顶[1,3]", (0., 1.)))
         draft = prepare(docs, Query("宽2和3平顶", feature, c, (), "DY"), k)
-        assert draft.basis == (c,) and draft.ranks.fused[0][0] == c
+        assert draft.basis == (c,)
+        if rank_probe:
+            rank_probe(name, draft, c)
+        else:
+            assert draft.ranks.fused[0][0] == c
         assert "[2,3]" in draft.copy and "[1,3]" not in draft.copy
         return "E3 [2,3]"
     if name == "K12":
