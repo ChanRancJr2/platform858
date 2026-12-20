@@ -1,21 +1,16 @@
 """Internal P06 draft preparation. Only trusted, immutable, pre-approved briefs."""
 from dataclasses import asdict, dataclass
-from hashlib import sha256
-import json
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
 
 from .claims import AcceptedTask, lock_authorized
 from .materials import Scope, Permit, current
-from .retrieval import Document, Insufficient, Query, prepare
+from .retrieval import Document, Insufficient, Query, prepare, assemble
+from . import vector_search
+from .vector_search import digest
 
 STRATEGY = "char-bm25.exact-fixture.rrf60.k5.template.v1"
-
-
-def digest(value):
-    return sha256(json.dumps(value, default=str, ensure_ascii=False, sort_keys=True,
-                             separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -30,10 +25,18 @@ class Brief:
     sources: tuple[Source, ...]
     release: UUID
     query: Query
+    index: vector_search.Pin | None = None
+
+    @property
+    def strategy(self):
+        return vector_search.STRATEGY if self.index else STRATEGY
 
     @property
     def ceiling(self):
-        return digest((STRATEGY, asdict(self)))
+        fields = asdict(self)
+        if self.index is None:
+            del fields["index"]  # Keep the 0005 acceptance digest byte-compatible.
+        return digest((self.strategy, fields))
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,26 @@ def inventory(conn, source):
           AND p.kind='parser' AND p.org_id=:org AND r.org_id=:org AND r.kind='text'
         ORDER BY l.loc_no,c.part_no
     """), dict(version=source.scope.version, parser=source.parser, org=source.scope.org)))
+
+
+def publish_index(conn, release, sources, docs, encoder, dim):
+    """Small synthetic release. Caller attests to indexing authority and supplies approved content."""
+    ordered = sorted(sources, key=lambda s: s.permit.scope)
+    if not ordered or len({s.scope.org for s in ordered}) != 1:
+        raise Insufficient
+    groups = []
+    for s in ordered:
+        if current(conn, s.scope) != s.permit:
+            raise Insufficient
+        groups.append(inventory(conn, s))
+    if not all(groups):
+        raise Insufficient
+    members = tuple(row for group in groups for row in group)
+    with conn.begin_nested():
+        frozen = vector_search.install(conn, release, ordered[0].scope.org, members, docs, encoder, dim)
+        if any(current(conn, s.scope) != s.permit for s in ordered):
+            raise Insufficient
+    return frozen
 
 
 def _validated(conn, job):
@@ -91,7 +114,8 @@ def _validated(conn, job):
         raise Insufficient
     groups = [inventory(conn, s) for s in sources]
     members = tuple(row for group in groups for row in group)
-    if not all(groups) or digest(members) != header.digest:
+    expected = brief.index.inventory_digest if brief.index else header.digest
+    if not all(groups) or digest(members) != expected:
         raise Insufficient
     return header.ceiling_ref, members
 
@@ -100,7 +124,7 @@ def _store(conn, job, ceiling, members, draft):
     params = dict(sid=uuid4(), rid=uuid4(), release=job.brief.release, ceiling=ceiling,
                   fingerprint=digest((job.brief.ceiling, members)), count=len(members),
                   task=job.task.task, step=job.task.step, attempt=job.attempt,
-                  strategy=STRATEGY, channel=job.brief.query.channel,
+                  strategy=job.brief.strategy, channel=job.brief.query.channel,
                   copy=digest((draft.copy, draft.basis)))
     conn.execute(text("""
         INSERT INTO p032_v1.allowed_set VALUES (:sid,:release,:ceiling,:fingerprint,:count)
@@ -128,8 +152,22 @@ def _prepare(engine, job: Job, read):
     """The reader resolves content versions, never caller-provided text. No network handoff."""
     with engine.begin() as conn:
         ceiling, members = _validated(conn, job)
+    ranking = None
+    if job.brief.index:
+        ranking = vector_search.rank(engine, job.brief, members)
+        if job.brief.query.target not in dict(ranking.fused):
+            raise Insufficient
+        with engine.begin() as conn:
+            if _validated(conn, job) != (ceiling, members):
+                raise Insufficient
+        required = {*job.brief.query.conditions, job.brief.query.target}
+        selected = [row for row in members if row[0] in required]
+        if len(selected) != len(required):
+            raise Insufficient
+    else:
+        selected = members
     docs = []
-    for chunk, _, _, ref, expected, *_ in members:
+    for chunk, _, _, ref, expected, *_ in selected:
         try:
             doc = read(ref)
             if not isinstance(doc, Document) or doc.chunk != chunk or digest(asdict(doc)) != expected:
@@ -137,7 +175,8 @@ def _prepare(engine, job: Job, read):
         except (KeyError, ValueError):
             raise Insufficient from None
         docs.append(doc)
-    draft = prepare(tuple(docs), job.brief.query)
+    draft = (assemble(tuple(docs), job.brief.query, ranking) if ranking
+             else prepare(tuple(docs), job.brief.query))
     with engine.begin() as conn:
         if _validated(conn, job) != (ceiling, members):
             raise Insufficient

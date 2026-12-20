@@ -36,7 +36,7 @@ def search(reporting):
 
 
 @pytest.fixture
-def active(search, file, sample):
+def accepted_input(search, file, sample):
     scope, d = file
     task, _, _ = sample
     # The final chunk is the only positive match. A different parser has an unrelated strong hit.
@@ -75,9 +75,17 @@ def active(search, file, sample):
             UPDATE task_grant SET purpose='admissions',action_key='prepare_draft' WHERE id=:grant
         """), d)
         c.execute(text("UPDATE task_step SET step_key='prepare_draft' WHERE id=:step"), d)
+    return Job(task, d["recovery"], d["attempt"], 2, brief), docs, d
+
+
+@pytest.fixture
+def active(search, accepted_input):
+    job, docs, d = accepted_input
+    task = job.task
+    with search.begin() as c:
         assert not claim(c, task, d["recovery"], d["attempt"], 1)
         assert claim(c, task, d["recovery"], d["attempt"], 1, admissions=True)
-    return Job(task, d["recovery"], d["attempt"], 2, brief), docs, d
+    return job, docs, d
 
 
 def test_full_set_and_recovery(search, active):
@@ -174,9 +182,7 @@ def test_no_partial_result(search, active, fault):
         assert run(search, job, docs.__getitem__)[1].basis[0] == d["chunk"]
 
 
-def test_role_bound_loopback(search, roles, active, sample):
-    job, docs, d = active
-    _, _, token = sample
+def grant_draft_roles(search):
     with search.begin() as c:
         c.execute(text("SET LOCAL search_path=p032_v1,pg_catalog,pg_temp"))
         c.execute(text("""
@@ -195,6 +201,12 @@ def test_role_bound_loopback(search, roles, active, sample):
         c.execute(text("""
             GRANT SELECT ON allowed_set,allowed_source,allowed_member,retrieval,retrieval_item TO lab_view
         """))
+
+
+def test_role_bound_loopback(search, roles, active, sample):
+    job, docs, d = active
+    _, _, token = sample
+    grant_draft_roles(search)
     rid, draft = run(roles["lab_worker"], job, docs.__getitem__)
     access = DraftAccess(roles["lab_view"], job, draft.copy)
     path = f"/api/v1/drafts/{rid}"

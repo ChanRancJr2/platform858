@@ -152,3 +152,18 @@ $env:APP858_ENV = 'test'
 $env:APP858_LAB = 'disposable'
 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/retrieval_lab.py
 ~~~
+
+## P06.2 PostgreSQL 向量精确检索
+
+保留 0005 的 PostgreSQL 17.11 Alpine 对照环境。0006 需要已缓存的 linux/amd64 镜像 pgvector/pgvector:1.0.0-pg17-bookworm。运行前核对 [Compose 覆盖文件](deploy/compose.vector.yaml)的镜像摘要。脚本禁用拉取，核对实际容器镜像和内存挂载。无此镜像时仍可只运行 -WithLabs 验证原路径。
+
+~~~powershell
+.\scripts\check.ps1 -WithVector -Offline
+~~~
+
+该命令包括默认、浏览器、原数据库和新增的向量实验。单独验证可在 backend 目录按上节设置两个测试环境变量后运行 .\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/vector_lab.py。使用合成材料及二维固定向量，未下载模型。
+
+- [迁移 0006](backend/migrations/versions/0006_vectors.py) 核 public.vector 1.0.0，新增 index_release 与 member_feature。单步回退 0006:0005 将两表移入 p06_vector_held，保留扩展及数据。停写、核对同批依据和现权后用 -x restore=held upgrade 0005:0006 恢复，禁止盲目重建或移除扩展。普通 PostgreSQL 镜像只执行到 0005。
+- [特征和检索](backend/app/vector_search.py) 按索引版固定编码器、维度、词频、向量与来源摘要。先在查询中限定同版获准段，再执行精确余弦。只把本轮允许的特征用于 BM25 统计，按相同的 RRF 规则融合。为逐项核对，当前将整组获准特征返回 Python，成本随成员数和维度增长。限定在小集合。
+- [招生任务](backend/app/admissions.py) 由可信上游提供固定清单和特征摘要。指定向量版时不自动切回内存。条件与目标才读正文，模板和引用仍在交付前重验。版本数据由受控构建者负责，实验写入与只读查询分开。真实编码器、生产冻结权限、跨机恢复另验。
+- [独立联调](backend/tests/vector_lab.py) 涵盖同索引内教学专用干扰、错维和无效值、权限故障恢复、跨版隔离、迁移留存、回环撤权。W11-SIM 1.0 固定 K=5 对照 Python 与数据库计算，五个检索场景重建临时索引，其余十一项双跑结构化控制检查。未用真实模型和媒体。

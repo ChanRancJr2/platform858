@@ -1,6 +1,6 @@
 # Run from a PowerShell process with no database connection settings.
 [CmdletBinding()]
-param([switch]$WithLabs, [switch]$Offline)
+param([switch]$WithLabs, [switch]$Offline, [switch]$WithVector)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -35,13 +35,16 @@ try {
     Invoke-CheckedProcess 'npm.cmd' @('test')
     Set-Location -LiteralPath (Join-Path $root 'backend')
     Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short')
-    if ($WithLabs) {
+    if ($WithLabs -or $WithVector) {
         $env:APP858_LAB = 'disposable'
         Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s',
             'tests/postgres_lab.py','tests/redis_lab.py','tests/material_lab.py','tests/impact_lab.py',
             'tests/report_lab.py','tests/retrieval_lab.py')
     }
-    Write-Host "Checks passed. Disposable labs requested: $WithLabs"
+    if ($WithVector) {
+        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py')
+    }
+    Write-Host "Checks passed. Disposable labs requested: $($WithLabs -or $WithVector). Vector: $WithVector"
 } finally {
     $env:APP858_ENV = $oldEnv
     $env:APP858_LAB = $oldLab

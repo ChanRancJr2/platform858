@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .admissions import Job, STRATEGY, digest
+from .admissions import Job, digest
 from .claims import lock_authorized
 from .materials import current
 from .snapshots import COOKIE
@@ -26,7 +26,8 @@ class DraftAccess:
                 conn.execute(text("SET LOCAL statement_timeout='2s'"))
                 return conn.scalar(text("""
                     SELECT version_num FROM public.platform858_revision
-                    WHERE version_num='0005' AND NOT EXISTS (
+                    WHERE version_num IN ('0005','0006') AND (NOT :indexed OR version_num='0006')
+                      AND NOT EXISTS (
                         SELECT 1 FROM unnest(ARRAY[
                             'web_session','account','identity_scope','identity_decision','task',
                             'task_step','task_grant','grant_identity','grant_revocation',
@@ -36,7 +37,7 @@ class DraftAccess:
                         ]) AS required(rel)
                         WHERE has_table_privilege(to_regclass('p032_v1.' || rel),'SELECT') IS NOT TRUE
                     )
-                """))
+                """), dict(indexed=self.job.brief.index is not None))
         except SQLAlchemyError:
             return None
 
@@ -47,6 +48,8 @@ def _read(conn, access, rid, token):
     conn.execute(text("SET LOCAL lock_timeout='2s'"))
     conn.execute(text("SET LOCAL statement_timeout='4s'"))
     hidden = HTTPException(404, "not visible")
+    if brief.index and conn.scalar(text("SELECT version_num FROM public.platform858_revision")) != "0006":
+        raise HTTPException(503, "unavailable")
     session = conn.execute(text("""
         SELECT s.id,s.account_id FROM p032_v1.web_session s
         JOIN p032_v1.account a ON a.id=s.account_id
@@ -74,7 +77,7 @@ def _read(conn, access, rid, token):
           AND t.status='succeeded' AND r.strategy=:strategy AND r.channel=:channel
           AND v.digest=:ceiling AND z.release_id=:release
           AND z.member_count=(SELECT count(*) FROM p032_v1.allowed_member WHERE set_id=z.id)
-    """), dict(rid=rid, task=task.task, step=task.step, attempt=job.attempt, strategy=STRATEGY,
+    """), dict(rid=rid, task=task.task, step=task.step, attempt=job.attempt, strategy=brief.strategy,
                channel=brief.query.channel, ceiling=brief.ceiling, release=brief.release)).one_or_none()
     if not header:
         raise hidden

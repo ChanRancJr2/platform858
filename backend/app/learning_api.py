@@ -32,7 +32,7 @@ class LearningAccess:
                         p032_v1.version_ref, p032_v1.learning_batch LIMIT 0
                 """))
                 return conn.scalar(text("SELECT version_num FROM public.platform858_revision "
-                                        "WHERE version_num IN ('0004','0005')"))
+                                        "WHERE version_num IN ('0004','0005','0006')"))
         except SQLAlchemyError:
             return None
 

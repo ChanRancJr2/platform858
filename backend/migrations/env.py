@@ -21,7 +21,8 @@ context.configure(
     literal_binds=True,
 )
 if options and (context.get_starting_revision_argument(), context.get_revision_argument()) not in {
-    ("0000", "0001"), ("0001", "0002"), ("0002", "0003"), ("0003", "0004"), ("0004", "0005")
+    ("0000", "0001"), ("0001", "0002"), ("0002", "0003"), ("0003", "0004"), ("0004", "0005"),
+    ("0005", "0006")
 }:
     raise RuntimeError("restore requires one explicit forward revision")
 

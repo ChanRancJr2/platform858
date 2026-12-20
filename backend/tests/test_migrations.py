@@ -194,9 +194,19 @@ def test_reporting_schema():
 
 
 def test_authorized_retrieval_schema():
-    _, stmts = render(command.upgrade, "head")
+    _, stmts = render(command.upgrade, "0005")
     check_dependencies(stmts, expected=149)
     down, _ = render(command.downgrade, "0005:0004")
     restore, _ = render(command.upgrade, "0004:0005", "restore=held")
     assert down.count("SET SCHEMA p06_search_held") == 5
     assert restore.count("SET SCHEMA p032_v1") == 5
+
+
+def test_pgvector_schema():
+    up, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=152)
+    assert "public.vector_norm" in up
+    down, _ = render(command.downgrade, "0006:0005")
+    restore, _ = render(command.upgrade, "0005:0006", "restore=held")
+    assert down.count("SET SCHEMA p06_vector_held") == 2
+    assert restore.count("SET SCHEMA p032_v1") == 2

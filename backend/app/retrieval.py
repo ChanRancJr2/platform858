@@ -57,22 +57,29 @@ def _unit(vector, dim):
 
 def rank(docs: tuple[Document, ...], query: Query, k: int) -> Ranking:
     """BM25 and exact cosine on the same members. Positive hits only, stable UUID ties."""
-    n = len(docs)
+    dim = len(query.vector)
+    q = _unit(query.vector, dim)
     tokens = {d.chunk: _terms(d.body) for d in docs}
+    if len(tokens) != len(docs):
+        raise Insufficient
+    cosine = {d.chunk: fsum(a*b for a, b in zip(q, _unit(d.vector, dim), strict=True)) for d in docs}
+    return fuse(tokens, cosine, query, k)
+
+
+def fuse(tokens, cosine, query: Query, k: int) -> Ranking:
+    """Shared BM25 and fusion. A missing member in either lane invalidates the whole round."""
+    n = len(tokens)
     terms = sorted(_terms(query.terms))
-    if not 1 <= k <= 100 or not terms or not n or len(tokens) != n or not all(tokens.values()):
+    if (not 1 <= k <= 100 or not terms or not n or tokens.keys() != cosine.keys()
+            or not all(tokens.values()) or not all(isfinite(v) for v in cosine.values())):
         raise Insufficient
     avg = sum(t.total() for t in tokens.values()) / n
     df = Counter(term for t in tokens.values() for term in t)
     idf = {w: log1p((n - df[w] + .5) / (df[w] + .5)) for w in terms}
-    dim = len(query.vector)
-    q = _unit(query.vector, dim)
-    lexical, cosine = {}, {}
-    for d in docs:
-        t = tokens[d.chunk]
+    lexical = {}
+    for key, t in tokens.items():
         penalty = 1.2 * (.25 + .75 * t.total() / avg)
-        lexical[d.chunk] = fsum(idf[w] * t[w] * 2.2 / (t[w] + penalty) for w in terms)
-        cosine[d.chunk] = fsum(a*b for a, b in zip(q, _unit(d.vector, dim), strict=True))
+        lexical[key] = fsum(idf[w] * t[w] * 2.2 / (t[w] + penalty) for w in terms)
 
     def top(scores):
         return tuple(sorted(((key, val) for key, val in scores.items() if val > 0),
@@ -98,7 +105,10 @@ _TEMPLATES = {
 
 
 def prepare(docs: tuple[Document, ...], query: Query, k: int = 5) -> Draft:
-    ranking = rank(docs, query, k)
+    return assemble(docs, query, rank(docs, query, k))
+
+
+def assemble(docs: tuple[Document, ...], query: Query, ranking: Ranking) -> Draft:
     by_id = {d.chunk: d.body for d in docs}
     basis = (*query.conditions, query.target)
     if (query.channel not in _TEMPLATES or query.target not in dict(ranking.fused)

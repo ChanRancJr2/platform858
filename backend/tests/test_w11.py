@@ -25,18 +25,19 @@ def cases():
     return [row["case_id"] for row in rows]
 
 
-def compare(ids, results):
+def compare(ids, results, variants=(3, 5)):
+    baseline, candidate = variants
     if len(set(ids)) != len(ids) or set(results) != set(ids):
         raise ValueError("incomplete run")
     for name in ids:
         pair = results[name]
-        if set(pair) != {3, 5} or any(not value for value in pair.values()):
+        if set(pair) != set(variants) or any(not value for value in pair.values()):
             raise ValueError("missing observation")
-        if pair[3] != pair[5]:
+        if pair[baseline] != pair[candidate]:
             raise ValueError("review changed observation")
 
 
-def observe(name, k):
+def observe(name, k, prepare=prepare):
     # Fixed source annotations, in milliseconds for media and original units for the axis.
     if name in {"K01", "K02", "K10", "H02"}:
         source, track, start, end, left, right, expected = {
