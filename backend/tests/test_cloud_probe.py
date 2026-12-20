@@ -133,3 +133,117 @@ def test_noninteractive_live_refused(calls, monkeypatch):
     monkeypatch.setattr(sys, "stdin", StringIO("FREE"))
     assert probe.main() == 2
     assert not calls[0]
+
+
+@pytest.mark.parametrize(("sample", "code"), [
+    ("", "key_empty"),
+    ("\x16", "key_paste_failed"),
+    ("sk-sp-" + "x"*24, "subscription_key_blocked"),
+    ("sk-abc****123", "key_masked"),
+    ("sk-abc…123", "key_masked"),
+    ("Bearer " + KEY, "key_wrapped"),
+    ('"' + KEY + '"', "key_wrapped"),
+    (" " + KEY, "key_whitespace"),
+    (KEY + "\u200b", "key_whitespace"),
+    ("not-a-valid-key", "invalid_key_prefix"),
+    ("sk-test", "invalid_key_length"),
+    (KEY, "format_ok"),
+])
+def test_private_diagnosis(sample, code, monkeypatch, calls, capsys, tmp_path):
+    monkeypatch.setattr(sys, "argv", ["probe", "chat", "--check-key"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    monkeypatch.setattr(probe, "getpass", lambda _: sample)
+    assert probe.main() == (0 if sample == KEY else 2)
+    capture = capsys.readouterr()
+    assert code in capture.out
+    assert not sample or sample not in capture.out + capture.err
+    assert not calls[0] and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("case", ["subscription_key_blocked", "receipt_error", "input_interrupted"])
+def test_live_stop_reason(case, monkeypatch, calls, capsys, tmp_path):
+    monkeypatch.setattr(sys, "argv", ["probe", "chat", "--live"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    answers = iter(["ws-test", "FREE"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    def read_key(_):
+        if case == "input_interrupted":
+            raise probe.GetPassWarning(KEY)
+        return "sk-sp-" + KEY if case == "subscription_key_blocked" else KEY
+
+    monkeypatch.setattr(probe, "getpass", read_key)
+    if case == "receipt_error":
+        monkeypatch.setattr(probe, "STATE", tmp_path / "not_a_dir")
+        probe.STATE.touch()
+    assert probe.main() == 2
+    capture = capsys.readouterr()
+    assert case in capture.out and KEY not in capture.out + capture.err and not calls[0]
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_dialog_entry(live, monkeypatch, calls, capsys):
+    mode = "--live" if live else "--check-key"
+    monkeypatch.setattr(sys, "argv", ["probe", "chat", mode, "--dialog"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    answers = iter(["ws-test", "FREE"] if live else [])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr(probe, "_dialog_key", lambda confirmed: KEY if confirmed == live else "")
+    assert probe.main() == 0
+    assert len(calls[0]) == int(live)
+    capture = capsys.readouterr()
+    assert KEY not in capture.out + capture.err
+    assert ("verified" if live else "format_ok") in capture.out
+
+
+@pytest.mark.parametrize("value", [None, "", KEY])
+def test_masked_dialog_without_real_window(monkeypatch, value):
+    from types import SimpleNamespace
+    tkinter = pytest.importorskip('tkinter')
+    from tkinter import simpledialog
+
+    closed = []
+    root = SimpleNamespace(withdraw=lambda: None, destroy=lambda: closed.append(True))
+    monkeypatch.setattr(tkinter, "Tk", lambda: root)
+
+    def ask(title, prompt, *, parent, show):
+        assert show == "*" and parent is root and "不联网" in prompt
+        return value
+
+    monkeypatch.setattr(simpledialog, "askstring", ask)
+    if value is None:
+        with pytest.raises(probe.InputError, match="dialog_cancelled"):
+            probe._dialog_key(False)
+    else:
+        assert probe._dialog_key(False) == value
+    assert closed == [True]
+
+
+def test_dotted_workspace_key_is_accepted_without_leaking(monkeypatch, calls, capsys, tmp_path):
+    # Artificial segments, deliberately not a provider-issued credential.
+    synthetic = "sk-ws-" + ".".join(("test", "fixture", "only", "not_a_real_key"))
+    monkeypatch.setattr(sys, "argv", ["probe", "chat", "--check-key", "--dialog"])
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    monkeypatch.setattr(probe, "_dialog_key", lambda live: synthetic)
+    assert probe.main() == 0
+    capture = capsys.readouterr()
+    assert "format_ok" in capture.out and synthetic not in capture.out + capture.err
+    assert not calls[0] and not list(tmp_path.iterdir())
+    monkeypatch.setattr(sys.modules[__name__], "KEY", synthetic)
+    assert run(key=synthetic)["status"] == "verified"
+    assert synthetic not in (tmp_path / "chat.jsonl").read_text()
+
+
+@pytest.mark.parametrize("invalid", [
+    "sk-sp-" + "test.fixture.only", "sk-ws-" + "test...masked",
+    "sk-ws-" + "test..empty.part", KEY + ".", "sk-." + "x" * 20,
+    KEY + ".bad\r\nheader", KEY + ".bad text", KEY + ".bad:field",
+])
+def test_invalid_segments_never_reach_transport(invalid, calls, tmp_path):
+    with pytest.raises(probe.InputError):
+        run(key=invalid)
+    assert not calls[0] and not list(tmp_path.iterdir())

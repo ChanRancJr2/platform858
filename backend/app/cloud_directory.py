@@ -1,0 +1,42 @@
+"""Planning matrix for the six projects. It grants no model or data permissions."""
+from typing import NamedTuple
+
+from .cloud_contracts import CHAT, EMBED, RERANK
+
+
+class Capability(NamedTuple):
+    label: str
+    model: str
+    projects: tuple[str, ...]
+    phase: str
+
+
+PROJECTS = {
+    "01": ("智能内容运营", "招生文案、标题与视频脚本"),
+    "02": ("多模态创作", "字幕、板书、镜头与章节"),
+    "03": ("企业数据中台", "标签、文档编码与知识检索"),
+    "04": ("企业 AI 能力平台", "统一调用、授权、评测与记账"),
+    "05": ("智能教研测评", "识题、组卷与评分建议"),
+    "06": ("AI 私教", "引用问答、分层提示与复练"),
+}
+
+# 04 is the single model gateway, and covers the entire catalog.
+CAPABILITIES = {
+    "chat": Capability("文本", CHAT, tuple(PROJECTS), "首批"),
+    "embedding": Capability("向量", EMBED, tuple(PROJECTS), "首批"),
+    "plus": Capability("复杂生成", "qwen-plus", ("01", "04", "05", "06"), "对照"),
+    "rerank": Capability("重排", RERANK, ("01", "03", "04", "05", "06"), "对照"),
+    "asr": Capability("转写", "fun-asr", ("02", "04"), "媒体"),
+    "ocr": Capability("文字识别", "qwen3.5-ocr", ("02", "04", "05", "06"), "媒体"),
+    "vision": Capability("视觉", "qwen3.5-flash", ("02", "04", "05", "06"), "媒体"),
+    "tts": Capability("语音合成", "cosyvoice-v3-flash", ("04", "06"), "可选"),
+    "image": Capability("生图", "qwen-image-max", ("01", "02", "04"), "可选"),
+    "video": Capability("视频生成", "Wan（型号待定）", ("01", "02", "04"), "可选"),
+    "search": Capability("联网检索", "模型工具（待评审）", ("01", "04"), "可选"),
+}
+
+
+def for_project(project):
+    if project not in PROJECTS:
+        raise ValueError("unknown_project")
+    return tuple(k for k, info in CAPABILITIES.items() if project in info.projects)

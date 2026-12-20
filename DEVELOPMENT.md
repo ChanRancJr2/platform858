@@ -201,4 +201,14 @@ Set-Location backend
 .\.venv\Scripts\python.exe -X utf8 -m app.cloud_probe embedding
 ```
 
+在 backend 目录执行 `.\.venv\Scripts\python.exe -X utf8 -m app.cloud_probe chat --check-key` 可在交互终端隐藏输入并仅诊断格式，不发请求或写回执。不得附带 --live。通用密钥可含英文句点分段，保持原值。format_ok 不代表已鉴权。若曾泄漏，先在供应商控制台撤销或轮换，只使用新密钥。若终端出现 key_empty 或 key_paste_failed，可在 --check-key 或 --live 之后加 --dialog，弹出本机 Tk 掩码框。使用 Ctrl+V，看到星号后确认。取消不会发送。只反馈诊断代码。已有记录或 receipt_error 应先核原账，勿删除动作文件重试。
+
 [验证入口](backend/app/cloud_probe.py)独立于业务后端，不被检查脚本自动实调。只有手动加 `--live` 并在交互终端确认才会发起一次合成请求。仅使用华北 2（北京）百炼通用 API，拒绝 Token Plan 专用凭据。先核对赠额剩余量、有效期与免费用完即停。程序无法查询账户赠额或保证供应商侧零费用。禁止粘贴密钥到命令行、日志或聊天。没有网络重试或重定向。每个模型在当前工作区 .local/p069/probes 中独占创建一份动作记录。任何超时、拒绝、未知用量或异常退出后先核原始账单与用量，不能换副本重发。仅保存动作号、模型、状态、HTTP 状态、可核回执号与计量，不记密钥、正文或向量。该操作不修改生产索引或业务调用账本。
+
+## P06.9 北京通用凭据复用与六项目清单
+
+在 Windows 项目根目录运行 `.\scripts\setup-cloud.ps1`。本机开发需有已同步的 backend 虚拟环境与 Tk。窗口提供六个项目、模型清单、密钥与验证三页。[映射](backend/app/cloud_directory.py)只描述规划，不授予模型访问权。六项目由 04 统一负责调用，当前实调范围仅限原有两个合成探测。
+
+[配置窗口](backend/app/cloud_setup.py)支持仅保存、保存并验证待测项、删除本机副本。已保存后两项留空可复用。验证仅由用户在本机明确确认额度后触发。已有回执不重发，未明先核账。历史通过记录不证明轮换后的新凭据拥有相同权限。删除本机凭据不撤销云端 Key，也不删除回执。
+
+[凭据存储](backend/app/cloud_vault.py)用 Windows 当前用户 DPAPI 加密空间 ID 和通用密钥。仅将加密字节写入被 Git 忽略的 .local/p069/beijing.dpapi，回读核对后原子替换。其他以同一用户权限运行的进程仍可能解密。不要同步 .local、记录密钥或提交凭据。开窗不解密，不自动联网。只用于本机开发，其他主机和生产环境需单独配置。
