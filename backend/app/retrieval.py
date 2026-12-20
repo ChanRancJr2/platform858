@@ -66,13 +66,8 @@ def rank(docs: tuple[Document, ...], query: Query, k: int) -> Ranking:
     return fuse(tokens, cosine, query, k)
 
 
-def fuse(tokens, cosine, query: Query, k: int) -> Ranking:
-    """Shared BM25 and fusion. A missing member in either lane invalidates the whole round."""
+def bm25(tokens, terms):
     n = len(tokens)
-    terms = sorted(_terms(query.terms))
-    if (not 1 <= k <= 100 or not terms or not n or tokens.keys() != cosine.keys()
-            or not all(tokens.values()) or not all(isfinite(v) for v in cosine.values())):
-        raise Insufficient
     avg = sum(t.total() for t in tokens.values()) / n
     df = Counter(term for t in tokens.values() for term in t)
     idf = {w: log1p((n - df[w] + .5) / (df[w] + .5)) for w in terms}
@@ -80,6 +75,20 @@ def fuse(tokens, cosine, query: Query, k: int) -> Ranking:
     for key, t in tokens.items():
         penalty = 1.2 * (.25 + .75 * t.total() / avg)
         lexical[key] = fsum(idf[w] * t[w] * 2.2 / (t[w] + penalty) for w in terms)
+    return lexical
+
+
+def fuse(tokens, cosine, query: Query, k: int, *, terms=None, lexical=None) -> Ranking:
+    """Shared BM25 and fusion. A missing member in either lane invalidates the whole round."""
+    n = len(tokens)
+    terms = sorted(_terms(query.terms) if terms is None else set(terms))
+    if (not 1 <= k <= 100 or not terms or not n or tokens.keys() != cosine.keys()
+            or not all(tokens.values()) or not all(isfinite(v) for v in cosine.values())):
+        raise Insufficient
+    if lexical is None:
+        lexical = bm25(tokens, terms)
+    if tokens.keys() != lexical.keys() or not all(isfinite(v) for v in lexical.values()):
+        raise Insufficient
 
     def top(scores):
         return tuple(sorted(((key, val) for key, val in scores.items() if val > 0),

@@ -1,4 +1,5 @@
 # Invoked by check.ps1 in a separate PowerShell process.
+param([switch]$WithLexical)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:APP858_ENV -ne 'test' -or $env:APP858_LAB -ne 'disposable') {
@@ -33,3 +34,9 @@ if ($LASTEXITCODE) { throw 'Embedding wheels missing or damaged' }
 if ($LASTEXITCODE) { throw 'Dependency check failed' }
 & $python -X utf8 -m pytest --tb=short -s tests/embedding_lab.py
 if ($LASTEXITCODE) { throw 'Embedding lab failed' }
+
+if ($WithLexical) {
+    if (-not $env:APP858_LEX_HOME) { $env:APP858_LEX_HOME = Join-Path $root '.local/p065' }
+    & $python -X utf8 -m pytest --tb=short -s tests/lexical_lab.py
+    if ($LASTEXITCODE) { throw 'Lexical comparison failed' }
+}

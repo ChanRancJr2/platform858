@@ -192,3 +192,20 @@ $env:APP858_LAB = 'disposable'
 - [适配器](backend/app/bge.py)使用固定 BertModel，直接读 safetensors，严格核对层参数和位置缓冲区。CPU 四线程。查询加“为这个句子生成表示以用于检索相关文章：”，文段不加。每批最多 8 段，原始输入至多 8192 字符，加指令和特殊标记后最多 512 token。取末层 CLS 并 L2 归一化。仅供受信任的本机离线进程。
 - [构建](backend/app/embedding_index.py)需要上游预先核准的完整有序清单、用途和授权修订。正文 Document.vector 必须为空元组。读取、编码、发布、编译查询各核现权，索引独立绑定单精度特征。事务持锁期间只做有界本地调用。未提供外部上传或在线推理。坏版停止使用，依据仍获准的原文重建新发行版，重新封存任务范围。禁止原地覆盖或沿用失效授权。
 - [联调](backend/tests/embedding_lab.py)同时记录原两路、RRF、同分实验、核准引用与拒绝。W11 原始固定排名断言仍在默认回归。额外实测单列 K03、K04 原始排名差异，另检验条件落在前五之外的情形。仅 [compare_ties](backend/app/vector_search.py) 使用数字与符号的同分实验，不替换默认排序。未证明能自动判断无答案、解析数学题或替代人工审批。生成仍用固定模板。
+
+## P06.5 中文分词、BM25 公式和前五内部重排对照
+
+从项目根运行 .\scripts\check.ps1 -WithLexical -Offline。包含前述 -WithBge 所有检查。仅此开关额外运行 [LEX-SIM 1.0](backend/tests/lexical_lab.py)，默认检索不启用实验版。基础安装不需 jieba 或 rank-bm25。
+
+本机先在 .local/p065 下准备以下原始文件，或把 APP858_LEX_HOME 设为包含二者的目录绝对路径。离线测试不代为下载。APP858_BGE_HOME 仍指向上节模型与 wheel 根目录。
+
+- [jieba 0.42.1](https://pypi.org/project/jieba/0.42.1/) 的 jieba-0.42.1.tar.gz，PKG-INFO 标明 MIT。
+- [rank-bm25 0.2.2](https://pypi.org/project/rank-bm25/0.2.2/) 的 rank_bm25-0.2.2-py3-none-any.whl，自带 Apache 2.0 许可。复用现有 NumPy。
+
+[加载器](backend/app/lexical_runtime.py)按硬编码 SHA256 核原始字节，在单独测试进程的全新临时目录只写白名单文件，逐模块核加载路径。直接从词典初始化，无共享缓存、安装脚本、Paddle、HMM 分词或额外下载。解释器可能提示 jieba 正则转义及 pkg_resources 弃用警告。升级 Python 或 setuptools 后需重新验证。
+
+[词项](backend/app/lexical.py)与[实验索引](backend/app/lexical_index.py)使用独立发行版。指纹绑定模型、分词策略、词表、映射与两个发行包摘要。发布时核准有序成员和正文。比较前再次检查授权、发行版及全体获准特征，并逐段检查新旧向量相等。沿用 0007，实验版不能交给普通检索。出现版本错配、缺行、漂移或撤权时停止，恢复前显式重核完整旧版或重建新发行版。保留旧范围失效状态。
+
+LEX-W11 记录五组实际检索的融合顺序，另外十一组为控制。LEX-ROW 按[固定顺序和期望](backend/tests/lexical_expected.json)输出目标排名及首位。LEX-METRIC 为原字词、向量、同义映射词法三路的目标名次和整次配对耗时毫秒，0 表示未入前五。缺条件及无目标项单列。LEX-TRACE 对少量合成题输出词项和目标分值。题集、策略或预期变动时保留原版，逐项复核差异，避免自动刷新期望。
+
+最后两组在原有前五内重排，保留原 RRF 分值，不能按分数再排序。explicit.v1 优先同时具有题面原子及单一主题的候选，遇预设否定词或多主题跳过这一步。实验无法核实真实语义、适用条件、引用权或无答案。仅核准目标与完整依据可交付模板，效果结论需独立复核。

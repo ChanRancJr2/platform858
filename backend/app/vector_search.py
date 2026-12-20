@@ -48,8 +48,12 @@ def _index_terms(body, encoder):
     return terms
 
 
-def pin(members, docs, encoder, dim):
+def pin(members, docs, encoder, dim, *, analyzer=None):
     """Trusted acceptance freezes only the selected subset. Order is by source and position."""
+    if encoder.startswith("lexical:") != (analyzer is not None):
+        raise Insufficient
+    if analyzer is not None and encoder != analyzer.policy.encoder:
+        raise Insufficient
     if not members or not encoder.strip():
         raise Insufficient
     features = []
@@ -58,26 +62,28 @@ def pin(members, docs, encoder, dim):
         if not isinstance(doc, Document) or doc.chunk != member[0]:
             raise Insufficient
         vec = float32(doc.vector, dim)
-        terms = _index_terms(doc.body, encoder)
         source = doc
-        if encoder == bge.ENCODER:
+        if analyzer or encoder == bge.ENCODER:
             bge.checked(vec)
             source = replace(doc, vector=())
-        if digest(asdict(source)) != member[4] or not terms:
+        if digest(asdict(source)) != member[4]:
+            raise Insufficient
+        terms = analyzer.terms(doc.body) if analyzer else _index_terms(doc.body, encoder)
+        if not terms:
             raise Insufficient
         features.append((doc.chunk, terms, vec))
     return Pin(encoder, dim, digest(members), digest(features))
 
 
-def install(conn, release, org, members, docs, encoder, dim):
+def install(conn, release, org, members, docs, encoder, dim, *, analyzer=None):
     """Indexing caller supplies already authorized, frozen metadata. No implicit rebuild or upsert."""
-    frozen = pin(members, docs, encoder, dim)
+    frozen = pin(members, docs, encoder, dim, analyzer=analyzer)
     if len({m[0] for m in members}) != len(members):
         raise Insufficient
     rows = []
     for m in members:
         doc = docs[m[3]]
-        terms = _index_terms(doc.body, encoder)
+        terms = analyzer.terms(doc.body) if analyzer else _index_terms(doc.body, encoder)
         rows.append(dict(release=release, chunk=m[0], dim=dim, version=m[1], location=m[2],
                          source=digest(m), terms=json.dumps(terms), count=terms.total(),
                          vector=json.dumps(float32(doc.vector, dim))))
@@ -118,7 +124,7 @@ def parameters(brief, members):
     frozen = brief.index
     if not members or not frozen or frozen.inventory_digest != digest(members):
         raise Insufficient
-    if frozen.encoder == bge.ENCODER:
+    if frozen.encoder == bge.ENCODER or frozen.encoder.startswith("lexical:"):
         bge.checked(float32(brief.query.vector, frozen.dim))
     return dict(release=brief.release, encoder=frozen.encoder, dim=frozen.dim,
                 ids=[m[0] for m in members], query=json.dumps(float32(brief.query.vector, frozen.dim)))
@@ -136,10 +142,30 @@ def compare_ties(engine, brief, members, k=5):
 
 
 def _rank(engine, brief, members, k, *, probe):
+    if brief.index and brief.index.encoder.startswith("lexical:"):
+        raise Insufficient  # Experimental indexes cannot silently use the production tokenizer.
     params = parameters(brief, members)
     with engine.begin() as conn:
-        conn.execute(text("SET LOCAL statement_timeout='4s'"))
-        rows = {row.chunk_id: row for row in conn.execute(text(EXACT), params)}
+        tokens, cosine = _read_features(conn, brief, members, params)
+    signatures = {}
+    if brief.index.encoder == bge.ENCODER:
+        for key, terms in tokens.items():
+            signatures[key] = {term for term in terms if term.startswith("#")}
+            for term in signatures[key]:
+                del terms[term]
+    raw = fuse(tokens, cosine, brief.query, k)
+    if probe:
+        return raw, math_ties.rerank(raw, brief.query.terms, signatures)
+    return raw
+
+
+def read_features(conn, brief, members):
+    return _read_features(conn, brief, members, parameters(brief, members))
+
+
+def _read_features(conn, brief, members, params):
+    conn.execute(text("SET LOCAL statement_timeout='4s'"))
+    rows = {row.chunk_id: row for row in conn.execute(text(EXACT), params)}
     tokens, cosine, features = {}, {}, []
     for m in members:
         row = rows.get(m[0])
@@ -154,13 +180,4 @@ def _rank(engine, brief, members, k, *, probe):
         features.append((m[0], terms, float32(row.coords, brief.index.dim)))
     if len(rows) != len(members) or digest(features) != brief.index.feature_digest:
         raise Insufficient
-    signatures = {}
-    if brief.index.encoder == bge.ENCODER:
-        for key, terms in tokens.items():
-            signatures[key] = {term for term in terms if term.startswith("#")}
-            for term in signatures[key]:
-                del terms[term]
-    raw = fuse(tokens, cosine, brief.query, k)
-    if probe:
-        return raw, math_ties.rerank(raw, brief.query.terms, signatures)
-    return raw
+    return tokens, cosine

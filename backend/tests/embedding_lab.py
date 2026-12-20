@@ -152,24 +152,26 @@ def test_condition_outside_real_top_five(vectors, file, model):
     print("K04-extra", lanes(ranked), "basis [1, 2]")
 
 
+CORPUS = ("含两节答疑", "限本期基础班", "有三次集中模考", "报名截止时间为周五",
+          "宽2和3，完全重叠平顶[2,3]", "宽1和3，完全重叠平顶[1,3]",
+          "仅限等宽", "卷积呈三角形", "函数右移写成f(x-4)", "函数左移写成f(x+4)",
+          "课程录像可反复观看", "学费分两次缴纳")
+# One pre-approved target per answerable prompt. 0 means no approved evidence.
+TRIALS = (("S1", "有几次老师集中解惑", 1, (2,)), ("S2", "能回放吗", 11, ()),
+          ("L1", "答疑", 1, (2,)), ("M1", "宽2和3平顶", 5, ()),
+          ("M2", "f(x+4)", 10, ()), ("M3", "f(x-4)", 9, ()),
+          ("C1", "三角形卷积", 8, (7,)), ("N1", "是否保证提分30", 0, ()),
+          ("N2", "住宿费能退吗", 0, ()), ("C2", "三角形卷积", 8, (99,)))
+
+
 def test_retrieval_ablation(vectors, file, model):
     scope, data = file
     with vectors.begin() as c:
         permit = change(c, scope, data)
-    corpus = ("含两节答疑", "限本期基础班", "有三次集中模考", "报名截止时间为周五",
-              "宽2和3，完全重叠平顶[2,3]", "宽1和3，完全重叠平顶[1,3]",
-              "仅限等宽", "卷积呈三角形", "函数右移写成f(x-4)", "函数左移写成f(x+4)",
-              "课程录像可反复观看", "学费分两次缴纳")
-    items = tuple(Document(UUID(int=i), body, ()) for i, body in enumerate(corpus, 1))
+    items = tuple(Document(UUID(int=i), body, ()) for i, body in enumerate(CORPUS, 1))
     search_case = new_index(vectors, scope, permit, data, items, model)
-    # One pre-approved target per answerable prompt. 0 means no approved evidence.
-    trials = (("S1", "有几次老师集中解惑", 1, (2,)), ("S2", "能回放吗", 11, ()),
-              ("L1", "答疑", 1, (2,)), ("M1", "宽2和3平顶", 5, ()),
-              ("M2", "f(x+4)", 10, ()), ("M3", "f(x-4)", 9, ()),
-              ("C1", "三角形卷积", 8, (7,)), ("N1", "是否保证提分30", 0, ()),
-              ("N2", "住宿费能退吗", 0, ()), ("C2", "三角形卷积", 8, (99,)))
     positions = []
-    for name, prompt, target, conditions in trials:
+    for name, prompt, target, conditions in TRIALS:
         q = Query(prompt, (), UUID(int=target), tuple(UUID(int=x) for x in conditions), "DY")
         scores, candidate = search_case(q, 5)
         top = lanes(scores)
