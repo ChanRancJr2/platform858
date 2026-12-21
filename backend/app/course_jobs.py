@@ -24,12 +24,12 @@ class Job:
         ).hexdigest()
 
 
-def _lock(c, job, recovery):
+def _lock(c, job, recovery, *, read_only=False):
     t = job.task
     if (
         job.scope.purpose != "processing"
         or job.scope.org != t.org
-        or not lock_authorized(c, t, recovery, transcription=True)
+        or not lock_authorized(c, t, recovery, transcription=True, read_only=read_only)
     ):
         raise Insufficient
     row = c.execute(
@@ -49,6 +49,11 @@ def _lock(c, job, recovery):
     if not row or current(c, job.scope) != job.permit:
         raise Insufficient
     return row
+
+
+def status(c, job, recovery):
+    """Authorized view of one assigned source without claiming an attempt."""
+    return _lock(c, job, recovery, read_only=True)
 
 
 def start(c, job, recovery, expected, *, manual=False):

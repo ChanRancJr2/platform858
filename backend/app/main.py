@@ -105,6 +105,7 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
         if desk is not None:
             app.add_api_route("/workflow-lab", index, methods=["GET"])
+            app.add_api_route("/workbench-lab", index, methods=["GET"])
         if campaign is not None:
             app.add_api_route("/campaign-lab", index, methods=["GET"])
         if sessions is not None:

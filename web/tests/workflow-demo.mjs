@@ -25,6 +25,9 @@ try {
     await page.getByText(caption + "　/　首次营销联调").waitFor({timeout: 8000});
     if (role === "EDITOR" || role === "REVIEWER") {
       assert.equal(await page.locator("nav button[aria-pressed]").count(), 10);
+      await page.getByRole("link",{name:"统一工作台"}).click();
+      await page.getByRole("link",{name:"作品管理"}).waitFor({timeout:8000});
+      if(role==="EDITOR")await page.getByText("查看原任务").waitFor({timeout:8000});
     }
     pages.push(page);
   }

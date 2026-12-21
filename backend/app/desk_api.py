@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
+from . import workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
@@ -215,7 +216,7 @@ def router(desk: flow.Desk):
                     c.execute(
                         text("SELECT id FROM person WHERE id=:id FOR NO KEY UPDATE"), {"id": user.person_id}
                     )
-                yield c, actor, csrf
+                yield c, actor, csrf, account
                 # Account deadlines may have elapsed while waiting on business locks.
                 authorize_group(c, token, desk.org, desk.group, scope)
         except (InvalidRecord, IntegrityError):
@@ -223,9 +224,23 @@ def router(desk: flow.Desk):
         except SQLAlchemyError:
             raise HTTPException(503, "check original receipt") from None
 
+    @api.get("/workbench")
+    def home(request: Request):
+        with session(request) as (c, actor, _, account):
+            allow(actor.role in ("editor", "reviewer"))
+            return workbench.read(c, desk, actor, account)
+
+    @api.get("/workbench/media/{task}")
+    def original(request: Request, task: UUID):
+        with session(request) as (c, actor, _, account):
+            allow(actor.role in ("editor", "reviewer"))
+            record = workbench.original(c, desk, actor, account, task)
+            allow(record)
+            return record
+
     @api.get("/works")
     def listing(request: Request):
-        with session(request) as (c, actor, csrf):
+        with session(request) as (c, actor, csrf, _):
             if actor.role in ("admissions", "cashier"):
                 allow(desk.intake.case in actor.assigned)
                 return {
@@ -239,7 +254,7 @@ def router(desk: flow.Desk):
 
     @api.get("/works/{work}/preview/{draft}")
     def preview(request: Request, work: UUID, draft: UUID):
-        with session(request) as (c, actor, _):
+        with session(request) as (c, actor, _, _account):
             _, slot = by_work(desk, work)
             allow(slot and actor.role in ("editor", "reviewer") and work in actor.assigned)
             row = flow.snapshot(c, desk, slot, lock=True)
@@ -252,13 +267,13 @@ def router(desk: flow.Desk):
 
     @api.get("/operations/current")
     def lookup(request: Request, key: Key):
-        with session(request) as (c, actor, _):
+        with session(request) as (c, actor, _, _account):
             row = previous(c, desk, actor, flow.fingerprint(str(key)))
             allow(row)
             return dict(row, replayed=True, request_id=request.state.request_id)
 
     def write(request, key, action, model, work=None, **extra):
-        with session(request) as (c, actor, _):
+        with session(request) as (c, actor, _, _account):
             allow(actor.role == ROLES[action])
             data = dict(model.model_dump(), **extra)
             case = data.get("case")

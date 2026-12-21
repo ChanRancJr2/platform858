@@ -10,9 +10,9 @@ from uuid import uuid4
 import psycopg
 import pytest
 from alembic import command
-from app import campaign
+from app import campaign, course_jobs
 from app.course import vtt
-from app.desk import Desk, Intake, Release, Slot
+from app.desk import Desk, Intake, MediaNotice, Release, Slot
 from app.snapshots import COOKIE
 from campaign_lab import (
     TIME,
@@ -22,6 +22,7 @@ from campaign_lab import (
     engine,
     insert,
     local,
+    make_job,
     media_inputs,
     permit,
     summary,
@@ -129,7 +130,7 @@ def track(run, key, item):
 
 @pytest.fixture
 def setup(desk_db, sample, file, request):
-    _, d, token = sample
+    task, d, token = sample
     scope, _ = file
     items = media_inputs()
     run = os.environ.get("APP858_COURSE_RUN")
@@ -267,7 +268,34 @@ def setup(desk_db, sample, file, request):
                     ("undated", "wrong_edition", "match") if key == "BL-B" else ("match",),
                 )
         works = frozenset(s.work for s in slots.values())
-        assignments = {d["account"]: (d["role_key"], "editor", works)}
+        notices = ()
+        editor_role = d["role_key"]
+        if getattr(request, "param", None) == "batch":
+            job = make_job(c, task, d, 2700)
+            step = course_jobs.start(c, job, d["recovery"], 1)
+            assert course_jobs.record(c, job, d["recovery"], step, "failed", "simulated-failure")
+            notices = (MediaNotice("V-02", job, d["recovery"]),) * 2
+            # The original role remains pinned to the transcription delegation.
+            # The same account also holds a separate editor role.
+            editor_role = uuid4()
+            role_id = uuid4()
+            insert(
+                c,
+                """INSERT INTO identity_scope(id,kind,person_id,account_id,scope_key)
+                VALUES(:id,'role',:person,:account,:key)""",
+                d,
+                id=role_id,
+                key=editor_role,
+            )
+            insert(
+                c,
+                """INSERT INTO identity_decision(scope_id,rev,allowed,valid_from,actor_id,basis_ref,recorded_at)
+                VALUES(:id,1,true,now(),:person,:permission,now())""",
+                d,
+                id=role_id,
+            )
+            insert(c, "UPDATE identity_scope SET current_rev=1 WHERE id=:id", d, id=role_id)
+        assignments = {d["account"]: (editor_role, "editor", works)}
         tokens = {"editor": token}
         for key in ("reviewer", "other", "alias", "admissions", "cashier", "limited"):
             account, role, tokens[key] = login(c, d, same=key == "alias")
@@ -275,7 +303,17 @@ def setup(desk_db, sample, file, request):
             targets = frozenset([case]) if duty in ("admissions", "cashier") else works
             assignments[account] = (role, duty, frozenset([xhs.work]) if key == "limited" else targets)
         info = Intake(case, d["issuer"], xhs.work, {"P01": (50000, TIME), "P02": (148000, TIME)})
-        desk = Desk(desk_db, d["org"], d["group_key"], d["inventory"], d["env"], assignments, slots, info)
+        desk = Desk(
+            desk_db,
+            d["org"],
+            d["group_key"],
+            d["inventory"],
+            d["env"],
+            assignments,
+            slots,
+            info,
+            notices=notices,
+        )
     return desk, tokens, d
 
 
@@ -590,8 +628,54 @@ def test_batch_desk(setup):
             folder = ROOT / ".local" / "desk-qa"
             folder.mkdir(exist_ok=True)
             env["LAB_SHOTS"] = str(folder)
+        job = desk.notices[0].job
+        task = job.task.task
+
+        def home(mode):
+            subprocess.run(
+                ["node", "tests/workbench-lab.mjs"],
+                cwd=ROOT / "web",
+                env=dict(env, LAB_HOME_MODE=mode, LAB_TASK=str(task)),
+                timeout=45,
+                check=True,
+            )
+
+        def read_home(role):
+            response = b.get(role, "workbench")
+            assert response.status_code == 200
+            return response.json()
+
+        view = read_home("editor")
+        assert view["count"] == 2 and view["exceptions"] == 1
+        assert {i["label"] for i in view["items"]} == {"DY-B", "V-02"}
+        assert [i["label"] for i in view["messages"]] == ["BL-B"]
+        assert [i["label"] for i in read_home("reviewer")["items"]] == ["BL-B"]
+        assert b.get("reviewer", f"workbench/media/{task}").status_code == 404
+        assert b.get("cashier", "workbench").status_code == 404
+        home("normal")
+        with desk.engine.begin() as c:
+            c.execute(text("SELECT id FROM p032_v1.task WHERE id=:task FOR UPDATE"), {"task": task})
+            partial = read_home("editor")
+            assert partial["count"] == 1 and partial["gaps"] == ["media"] and not partial["complete"]
+            home("partial")
+        assert read_home("editor")["count"] == 2
         subprocess.run(["node", "tests/workflow-lab.mjs"], cwd=ROOT / "web", env=env, timeout=110, check=True)
         row = b.read("reviewer", "BL-B")
+        with desk.engine.begin() as c:
+            rec = desk.notices[0].recovery
+            attempt = course_jobs.start(c, job, rec, 3, manual=True)
+            assert attempt
+            assert course_jobs.record(c, job, rec, attempt, "succeeded", "synthetic-transcript")
+        empty = read_home("editor")
+        assert empty["complete"] and not empty["count"] and not empty["messages"]
+        home("empty")
+        with desk.engine.begin() as c:
+            c.execute(
+                text("UPDATE p032_v1.account SET session_epoch=session_epoch+1 WHERE id=:id"),
+                {"id": job.task.account},
+            )
+        assert b.get("editor", "workbench").status_code == 404
+        assert b.get("editor", f"workbench/media/{task}").status_code == 404
         assert row["state"] == "confirmed"
         with desk.engine.begin() as c:
             local(c)
@@ -695,3 +779,43 @@ def test_late_config_and_wait_limit(setup):
     with serve(desk=desk) as client:
         assert Browser(client, tokens).get("reviewer", "operations/current", key).status_code == 200
     print("Timeout rollback, service restart, mismatched source pin and same-key lookup")
+
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+def test_workbench_isolation(setup):
+    desk, tokens, d = setup
+    job = desk.notices[0].job
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        path, w = start(b, "DY-B")
+        b.post(
+            "reviewer", path + "reviews", dict(payload(w), accepted=False, position="开场", reason="补前提")
+        )
+        assert b.get("editor", "workbench").json()["count"] == 2
+        with desk.engine.begin() as c:
+            c.execute(
+                text("SELECT id FROM p032_v1.permit_scope WHERE id=:id FOR UPDATE"),
+                {"id": desk.slots["DY-B"].permit.scope},
+            )
+            partial = b.get("editor", "workbench").json()
+            assert partial["gaps"] == ["content"] and partial["overview"] is None
+            assert [r["label"] for r in partial["items"]] == ["V-02"]
+            c.execute(text("SELECT id FROM p032_v1.task WHERE id=:id FOR UPDATE"), {"id": job.task.task})
+            both = b.get("editor", "workbench").json()
+            assert both["gaps"] == ["content", "media"] and not both["complete"] and both["count"] == 0
+        with desk.engine.begin() as c:
+            c.execute(
+                text("INSERT INTO p032_v1.grant_revocation VALUES(:grant,:proof,now())"),
+                {"grant": job.task.grant, "proof": d["permission"]},
+            )
+        current = b.get("editor", "workbench").json()
+        assert current["complete"] and current["count"] == 1 and current["exceptions"] == 0
+        assert current["items"][0]["label"] == "DY-B"
+        assert b.get("editor", f"workbench/media/{job.task.task}").status_code == 404
+        assert b.read(slot="DY-B")["state"] == "returned"
+        with desk.engine.begin() as c:
+            calls = c.scalar(
+                text("SELECT count(*) FROM p032_v1.attempt WHERE step_id=:step"), {"step": job.task.step}
+            )
+            assert calls == 1
+    print("UI-HOME-01 opposite gap, two timeouts, grant revoked: old link denied, zero retries")

@@ -248,12 +248,15 @@ export function Workflow(){
   const visible=desk?.items.filter(w=>!todo||w.state!=="confirmed")??[];
   const signed=desk?.items.filter(w=>["signed","unknown","confirmed"].includes(w.state)).length;
   const published=desk?.items.filter(w=>w.state==="confirmed").length;
-  const current=visible.find(w=>w.label===selected)??visible[0];
+  const requested=new URLSearchParams(location.search).get("work");
+  const current=requested&&!selected?visible.find(w=>w.work===requested):
+    visible.find(w=>w.label===selected)??visible[0];
   return <div className="wf">
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
       <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
-        <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button>
+        <div className="wf-links">{desk&&!desk.intake&&<a href="/workbench-lab">统一工作台</a>}
+        <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button></div>
       </div>
       <div role="status">{notice}</div>
       {desk&&<fieldset disabled={busy||pending}>
@@ -267,7 +270,7 @@ export function Workflow(){
               <span>{phases[w.state]}</span></button>)}
           </nav>
           <section className="wf-panel">{current?<Work key={[current.work,current.revision,current.state,current.draft].join("/")}
-            item={current} role={desk.role} send={send}/>:<p>{todo?"暂无未交付作品。":"暂无分配作品。"}</p>}</section>
+            item={current} role={desk.role} send={send}/>:<p>{todo?"暂无未交付作品。":requested?"该作品未分配或已失权。":"暂无分配作品。"}</p>}</section>
         </div>}
       </fieldset>}
     </main>

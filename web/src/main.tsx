@@ -1,3 +1,4 @@
+import { Workbench } from "./Workbench";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -90,6 +91,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
+  location.pathname === "/workbench-lab" ? <Workbench/> :
   location.pathname === "/workflow-lab" ? <Workflow/> :
   location.pathname === "/campaign-lab" ? <Campaign/> :
   location.pathname === "/learning-lab" ? <LearningReport/> :

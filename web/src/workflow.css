@@ -67,3 +67,13 @@
 .wf figcaption { color:#456571; font-size:12px; }
 .wf svg { display:block; width:100%; }
 @media(max-width:820px){.wf-page { grid-template-columns:1fr; } .wf-counts { padding:8px; }}
+
+.wf a { color:#075f58; text-underline-offset:4px; font-size:15px; font-weight:600; }
+.wf .wf-links { display:flex; align-items:center; flex-wrap:wrap; justify-content:end; gap:12px; }
+.home-grid { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:22px; align-items:start; margin-top:22px; }
+.home article { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; padding:22px 0; }
+.home article+article { border-top:1px solid var(--line); }
+.home .wf-panel>a { display:inline-block; margin-top:14px; }
+.home .wf-panel p { font-size:14px; }
+.home main>.wf-panel { margin-top:22px; }
+@media(max-width:820px){.home-grid { grid-template-columns:1fr; } .wf .wf-links { max-width:120px; }}

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import campaign, enrollment
+from . import campaign, course_jobs, enrollment
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
 from .media_review import convolution, parse_vtt
@@ -49,6 +49,13 @@ class Intake:
 
 
 @dataclass(frozen=True)
+class MediaNotice:
+    label: str
+    job: course_jobs.Job
+    recovery: UUID
+
+
+@dataclass(frozen=True)
 class Desk:
     engine: Engine
     org: UUID
@@ -60,6 +67,7 @@ class Desk:
     slots: dict[str, Slot]
     intake: Intake
     origin: str = ""
+    notices: tuple[MediaNotice, ...] = ()
 
     def revision(self):
         try:
