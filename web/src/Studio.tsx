@@ -1,11 +1,12 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {useService,type Send} from "./useService";
+import {unavailable,useProgress} from "./useProgress";
 import "./workflow.css";
 import "./studio.css";
 
 type Shot={time:number;title:string;detail:string;available:boolean};
 type Chapter={topic:string;widths:[number,number];start:number;end:number;cuts:number[];highlight:string};
-type Track={name:string;seconds:number;state:string;id:string;tries:number;revision:number;attempt?:string;
+type Track={progress:string;name:string;seconds:number;state:string;id:string;tries:number;revision:number;attempt?:string;
   frames:Shot[];gap:number[][];chapters:Chapter[];lines:[number,number,string][]};
 type Recipe={id:string;version:number;format:string;aspect:string;profile:string;revision:number;state:string;viewport:number[];regions:number[][]};
 type External={stale:boolean;product:string;work:string;label:string;version:number;channel:string;draft:string;file:boolean;allowed:boolean;
@@ -82,9 +83,12 @@ function Playlist({plan,tracks}:{plan:Sequence;tracks:Track[]}){
   </section>;
 }
 
-function Timeline({data:d,send}:{data:Snapshot;send:Send}){
+function Timeline({data:d,send,watch,reload,lose}:{
+  data:Snapshot;send:Send;watch:boolean;reload:()=>void;lose:()=>void
+}){
   const [source,choose]=useState(new URLSearchParams(location.search).get("task")??"");
   const t=d.tracks.find(r=>r.id===source)??d.tracks[0];
+  const status=useProgress(watch?t?.id:undefined,t?.progress,reload,lose);
   function assemble(tracks:Track[]){
     send("studio/sequences",{sources:tracks.map(v=>({task:v.id,expected_revision:v.revision}))});
   }
@@ -97,6 +101,7 @@ function Timeline({data:d,send}:{data:Snapshot;send:Send}){
         <p>{d.ready.join("、")||"暂无来源"} {d.ready.length?"可单独使用":""}</p>
         <p className={d.mixed?"wf-note":"wf-warn"}>{d.mixed?"混合稿可以取材":"混合稿等待来源"}</p>
         <small>模拟任务量。实际云端用量另记。</small>
+        {status&&<p><small>{status}</small></p>}
         {t&&<button disabled={t.state!=="succeeded"} onClick={()=>assemble([t])}>预览当前课</button>}
         <button className="wf-primary" disabled={!d.mixed} onClick={()=>assemble(d.tracks)}>生成混合预览</button>
       </div>
@@ -200,7 +205,7 @@ function ExternalEdit({job,send}:{job:External;send:Send}){
 }
 
 export function Studio(){
-  const {data,busy,pending,refresh,send,notice}=useService<Snapshot>("studio",phases);
+  const {data,busy,pending,refresh,send,notice,conceal}=useService<Snapshot>("studio",phases);
   const [tab,setTab]=useState(0);
   useEffect(()=>{document.title="多模态制作 · 858"},[]);
   return <div className="wf st">
@@ -213,7 +218,7 @@ export function Studio(){
         <button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}</div>}
       <div role="status">{notice}</div>
       {data&&<fieldset disabled={busy||pending}>
-        {tab===0?<Timeline data={data} send={send}/>:tab===1?<Templates recipes={data.recipes} send={send}/>:
+        {tab===0?<Timeline data={data} send={send} watch={!busy&&!pending} reload={refresh} lose={()=>conceal(unavailable)}/>:tab===1?<Templates recipes={data.recipes} send={send}/>:
           data.external?<ExternalEdit job={data.external} send={send}/>:<p>未取得当前文件的外编或公开许可。</p>}
       </fieldset>}
     </main>

@@ -3,7 +3,7 @@ import "./sourcing.css";
 
 type Send = (path:string,body:object)=>void;
 type Fact={topic:string; statement:string; condition:string; counterexample:string; formula:string};
-type Anchor={id:string; page?:number; region?:string; original?:[number,number]; track?:number};
+type Anchor={id:string; page?:number; region?:string; part?:"formula"|"figure"; box?:[number,number,number,number]; original?:[number,number]; track?:number};
 type Vote={seq:number; accepted?:boolean; own?:boolean; reason?:string; at?:string};
 export type Source={version:string; title:string; locations?:Anchor[]; fact?:Fact; topic_allowed:boolean; revision?:number};
 export type Card=Source & {facts:Vote; file:Vote; active:boolean; basis?:string; flags:string[]; digest:string; file_digest:string};
@@ -14,11 +14,43 @@ const labels:Record<string,string>={title:"标题",copy:"正文",subtitle:"字�
 const status=(vote:Vote)=>vote.accepted?"已核准":vote.seq?"已退回":"待核准";
 const clock=(ms:number)=>new Date(ms).toISOString().slice(11,19);
 
+function PageRegions({source,anchors}:{source:Source;anchors:Anchor[]}){
+  const [focus,choose]=useState("formula");
+  const formula=anchors.find(a=>a.part==="formula");
+  const figure=anchors.find(a=>a.part==="figure");
+  if(!formula?.box||!figure?.box||formula.page!==figure.page||!source.fact)return null;
+  const name="合成讲义第 "+formula.page+" 页公式与卷积图";
+  return <div className="src-regions">
+    <div className="wf-actions">
+      <button type="button" aria-pressed={focus==="formula"} onClick={()=>choose("formula")}>定位公式</button>
+      <button type="button" aria-pressed={focus==="figure"} onClick={()=>choose("figure")}>定位卷积图</button>
+    </div>
+    <svg role="img" aria-label={name} viewBox="0 0 600 420">
+      <text x="32" y="45" fontSize="23" fontWeight="700">{source.fact.topic}</text>
+      <text x="32" y="76" fontSize="17">合成讲义 · 第 {formula.page} 页　来源版 {source.version.slice(0,8)}</text>
+      {[formula,figure].map(a=>{
+        const [x,y,width,height]=a.box!;
+        return <rect key={a.id} data-region={a.part} data-active={focus===a.part} x={x} y={y} width={width} height={height} rx="8"/>;
+      })}
+      <text x="54" y="140" fontFamily="monospace" fontSize="21">{source.fact.formula}</text>
+      <text x="54" y="220" fontSize="19">宽 1 与 3 · 反例</text>
+      <path d="M86 240V336H530" stroke="#677988" fill="none" strokeWidth="2"/>
+      <path d="M190 260V336 M398 260V336" stroke="#8298a4" strokeDasharray="5 5" fill="none"/>
+      <path d="M86 336L190 260H398L502 336" stroke="#147566" strokeWidth="4" fill="none"/>
+      <g fontSize="18" textAnchor="middle">
+        <text x="294" y="250">平顶</text><text x="62" y="266">1</text>
+        {[0,1,3,4].map(t=><text key={t} x={86+104*t} y="362">{t}</text>)}<text x="530" y="362">t</text>
+      </g>
+    </svg>
+  </div>;
+}
+
 export function FactSheet({item,locations}:{item:Source;locations?:string[]}){
   const fact=item.fact;
   if(!fact)return null;
-  const references=new Set(item.locations?.filter(x=>!locations||locations.includes(x.id)).map(x=>
-    x.page?"第 "+x.page+" 页 · 图文区域 "+x.region?.slice(0,8):
+  const anchors=item.locations?.filter(x=>!locations||locations.includes(x.id))??[];
+  const references=new Set(anchors.map(x=>
+    x.page?"第 "+x.page+" 页 · "+(x.part==="formula"?"公式":x.part==="figure"?"卷积图":"讲义")+" "+x.region?.slice(0,8):
     x.original?"轨 "+x.track+"　"+x.original.map(clock).join(" – "):"未标记"));
   return <div className="src-fact">
     <p><strong>{fact.topic}</strong>　{fact.statement}</p>
@@ -28,6 +60,7 @@ export function FactSheet({item,locations}:{item:Source;locations?:string[]}){
       <dt>复算</dt><dd><code>{fact.formula}</code></dd>
       <dt>原位</dt><dd>{Array.from(references).sort().map(x=><span key={x}>{x}</span>)}</dd>
     </dl>
+    <PageRegions key={item.version} source={item} anchors={anchors}/>
   </div>;
 }
 

@@ -767,3 +767,70 @@ def test_handover(engine, sample):
             )
             == 1
         )
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_refund_hold_conversion_and_race(engine, sample, accept):
+    """I10. A 100-yuan hold and two concurrent refunds against a single 500-yuan payment."""
+    _, d, _ = sample
+    with engine.begin() as c:
+        case, other = cases(c, d, 2)
+        cashier = actor(d, "cashier", [case, other])
+        issuer = d["issuer"]
+        _, base = enrollment.post(c, cashier, case, issuer, "0017", 50000, TIME)
+        with pytest.raises(InvalidRecord):
+            enrollment.post(c, cashier, case, issuer, "R0", 10000, TIME - timedelta(seconds=1), original=base)
+        with pytest.raises(InvalidRecord):
+            enrollment.post(c, cashier, other, issuer, "R0", 10000, TIME, original=base)
+        result, hold = enrollment.post(c, cashier, case, issuer, "R1", 10000, TIME, original=base, reserve=True)
+        assert result == "reserve"
+        assert enrollment.post(c, cashier, case, issuer, "R1", 10000, TIME, original=base) == ("conflict", None)
+        with pytest.raises(InvalidRecord):
+            enrollment.resolve_refund(c, cashier, case, base, accept=accept, occurred=TIME)
+        assert enrollment.post(c, cashier, case, issuer, "R1", 10000, TIME,
+                               original=base, reserve=True) == ("reuse", hold)
+        assert summary(c, d)[0].net == 50000
+
+    def refund(n):
+        with engine.begin() as c:
+            try:
+                return enrollment.post(c, cashier, case, issuer, f"R{n}", 30000, TIME, original=base)[0]
+            except InvalidRecord as error:
+                return str(error)
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(refund, [2, 3])) == ["accept", "refund limit"]
+    with engine.begin() as c:
+        assert summary(c, d)[0].net == 20000
+        with pytest.raises(InvalidRecord, match="refund limit"):
+            enrollment.post(c, cashier, case, issuer, "R4", 10001, TIME, original=base)
+        with pytest.raises(InvalidRecord):
+            enrollment.resolve_refund(c, cashier, other, hold, accept=accept, occurred=TIME)
+        with pytest.raises(InvalidRecord):
+            enrollment.resolve_refund(c, actor(d, "admissions", [case]), case, hold,
+                                      accept=accept, occurred=TIME)
+        with pytest.raises(InvalidRecord):
+            enrollment.resolve_refund(c, cashier, case, hold, accept=accept, occurred=TIME + timedelta(days=1))
+
+    # Simulate a lost transaction after writing the decision and any receipt.
+    with pytest.raises(RuntimeError, match="stop before commit"):
+        with engine.begin() as c:
+            enrollment.resolve_refund(c, cashier, case, hold, accept=accept, occurred=TIME)
+            raise RuntimeError("stop before commit")
+
+    def resolve(_):
+        with engine.begin() as c:
+            return enrollment.resolve_refund(c, cashier, case, hold, accept=accept, occurred=TIME)
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(resolve, [1, 2])) == sorted(["accept" if accept else "release", "reuse"])
+    with engine.begin() as c:
+        remaining = 10000 if accept else 20000
+        assert summary(c, d)[0].net == remaining
+        with pytest.raises(InvalidRecord):
+            enrollment.resolve_refund(c, cashier, case, hold, accept=not accept, occurred=TIME)
+        with pytest.raises(InvalidRecord, match="refund limit"):
+            enrollment.post(c, cashier, case, issuer, "R5", remaining + 1, TIME, original=base)
+        assert enrollment.post(c, cashier, case, issuer, "R5", remaining, TIME, original=base)[0] == "accept"
+        assert summary(c, d)[0].net == 0
+        assert c.scalar(text("SELECT count(*) FROM p032_v1.ledger_entry WHERE voucher_id=:id"),
+                        {"id": hold}) == int(accept)

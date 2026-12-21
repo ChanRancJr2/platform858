@@ -6,6 +6,7 @@ type Result={operation_id:string;resource_id:string;state:string;action:string;r
 
 type Options={
   live?:boolean;
+  onDenied?:()=>void;
   recoveryPath?:(path:string)=>string;
   recover?:(path:string)=>Promise<string>;
 };
@@ -45,6 +46,7 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
     const res=await fetch(api+endpoint,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000)});
     const next=res.ok?await res.json():undefined;
     if(rev!==generation.current)return;
+    if([401,403,404].includes(res.status))options.onDenied?.();
     setData(next);
     setNotice(res.ok?message:[401,404].includes(res.status)?"当前登录或岗位不可用。":"服务暂不可用，请重新读取。");
   }
@@ -103,6 +105,7 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
         const result=await fetch(api+endpoint,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
         const next=result.ok?await result.json():undefined;
         if(rev===generation.current){
+          if([401,403,404].includes(result.status))options.onDenied?.();
           setData(next);
           if(!next)setNotice("当前登录或岗位不可用。");
         }
@@ -132,5 +135,11 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
       window.removeEventListener("pagehide",hide);
     };
   },[endpoint,options.live]);
-  return {data,busy,pending,refresh,send,notice};
+  function conceal(message:string){
+    if(lock.current)return;
+    generation.current++;
+    setData(undefined);
+    setNotice(message);
+  }
+  return {data,busy,pending,refresh,send,notice,conceal};
 }

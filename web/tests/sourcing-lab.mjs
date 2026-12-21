@@ -41,6 +41,15 @@ await scenario(async open=>{
   await editor.getByLabel("补入授权讲义整理版").check();
   await click(editor,"保存提纲与附件");
   await click(editor,"保存草稿");
+  await editor.getByText(/查阅核准事实/).click();
+  const anchors=editor.getByRole("img",{name:"合成讲义第 5 页公式与卷积图"});
+  await anchors.waitFor();
+  assert.equal(await anchors.locator("rect[data-region]").count(),2);
+  for(const [label,part] of [["定位公式","formula"],["定位卷积图","figure"]]){
+    await click(editor,label);
+    assert.equal(await anchors.locator("rect[data-active=true]").getAttribute("data-region"),part);
+  }
+  await capture(editor,"source-locations",[320,768,1366]);
   await click(editor,/DY-A/);
   await editor.getByLabel("取材范围").selectOption("topic");
   await click(editor,"建立简报");

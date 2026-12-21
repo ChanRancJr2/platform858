@@ -58,15 +58,15 @@ def mount(api, room, session, service):
             else "admissions"
         )
 
-        def commit(c, actor, data, _):
+        def commit(c, actor, data, account):
             allow(room.market.by_case(case)[1])
             if action == "links":
                 return market.identify(c, room, actor, case, data)
             if role == "cashier":
                 return market.settle(c, room, actor, case, action, data)
             if action in ("consult", "offer", "accept", "note", "reassign"):
-                return market.consult(c, room, actor, case, action, data)
-            return market.choose(c, room, actor, case, action, data)
+                return market.consult(c, room, actor, case, action, data, account)
+            return market.choose(c, room, actor, case, action, data, account)
 
         return service(request, key, case, "reception." + action, body, role, commit)
 

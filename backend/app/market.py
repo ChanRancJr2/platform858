@@ -102,36 +102,44 @@ def annotate(c, room, actor, kind, owner, body):
     return uid, rev
 
 
+def _authority(c, room, case, person, account, duty):
+    """Lock and bind the exact account, role, group and their decisions, not another login."""
+    assignment = room.assignments.get(account)
+    if not assignment or assignment[1] != duty or case not in assignment[2]:
+        return None
+    args = {"org": room.org, "p": person, "account": account, "role": assignment[0], "grp": room.group}
+    scopes = c.scalars(
+        text("""SELECT i.id FROM identity_scope i JOIN account a ON a.id=:account
+        WHERE a.org_id=:org AND a.person_id=:p AND i.person_id=:p AND
+          ((i.account_id=a.id AND (i.kind='account' OR i.kind='role' AND i.scope_key=:role))
+          OR (i.kind='member' AND i.scope_key=:grp))
+        ORDER BY i.id FOR SHARE OF i"""),
+        args,
+    ).all()
+    if len(scopes) != 3:
+        return None
+    controls = c.execute(
+        text("""SELECT i.id, i.current_rev FROM identity_scope i JOIN identity_decision d
+        ON (i.id,i.current_rev)=(d.scope_id,d.rev)
+        WHERE i.id=ANY(:scopes) AND d.allowed AND d.valid_from<=statement_timestamp()
+          AND (d.valid_until IS NULL OR statement_timestamp()<d.valid_until) ORDER BY i.id"""),
+        {"scopes": scopes},
+    ).all()
+    if len(controls) != 3:
+        return None
+    return {"account": str(account), "controls": [[str(i), rev] for i, rev in controls]}
+
+
 def _staff(c, room, case, person):
-    """Verify the original handler is still a group member with this assignment."""
-    eligible = [
-        (account, role)
-        for account, (role, duty, targets) in room.assignments.items()
-        if duty == "admissions" and case in targets
-    ]
-    for account, role in sorted(eligible):
-        args = {"org": room.org, "p": person, "account": account, "role": role, "grp": room.group}
-        scopes = c.scalars(
-            text("""SELECT i.id FROM identity_scope i JOIN account a ON a.id=:account
-            WHERE a.org_id=:org AND a.person_id=:p AND i.person_id=:p AND
-              ((i.account_id=a.id AND (i.kind='account' OR i.kind='role' AND i.scope_key=:role))
-              OR (i.kind='member' AND i.scope_key=:grp))
-            ORDER BY i.id FOR SHARE OF i"""),
-            args,
-        ).all()
-        if (
-            len(scopes) == 3
-            and c.scalar(
-                text("""SELECT count(*) FROM identity_scope i JOIN identity_decision d
-                ON (i.id,i.current_rev)=(d.scope_id,d.rev)
-                WHERE i.id=ANY(:scopes) AND d.allowed AND d.valid_from<=statement_timestamp()
-                  AND (d.valid_until IS NULL OR statement_timestamp()<d.valid_until)"""),
-                {"scopes": scopes},
-            )
-            == 3
-        ):
-            return True
-    return False
+    return any(_authority(c, room, case, person, a, "admissions") for a in sorted(room.assignments))
+
+
+def _still_authorized(c, room, case, record):
+    stamp = record.body.get("authority")
+    if not stamp:
+        return False
+    duty = "coordinator" if record.body.get("reassign") else "admissions"
+    return stamp == _authority(c, room, case, UUID(record.body["author"]), UUID(stamp["account"]), duty)
 
 
 def contacts(c, room):
@@ -237,12 +245,14 @@ def linked(c, room, item):
     return matches
 
 
-def _handover(c, room, consultation):
+def _handover(c, room, case, consultation):
     last = latest(c, room, "handover_offer", consultation.id)
-    return last if last and last.body["revision"] == consultation.revision else None
+    if last and last.body["revision"] == consultation.revision and _still_authorized(c, room, case, last):
+        return last
+    return None
 
 
-def consult(c, room, actor, case, kind, data):
+def consult(c, room, actor, case, kind, data, account):
     scope(c, room)
     _, item, p = permit(c, room, actor, case, lock=True)
     rows = linked(c, room, item)
@@ -262,7 +272,7 @@ def consult(c, room, actor, case, kind, data):
         return uid, 1, "consulted"
     desk.require(prior)
     if kind == "accept":
-        offer = _handover(c, room, prior)
+        offer = _handover(c, room, case, prior)
         desk.require(offer and data["offer"] == offer.id and prior.handler_id != actor.person)
         active = _staff(c, room, case, prior.handler_id)
         desk.require(active != offer.body["reassign"])
@@ -295,7 +305,9 @@ def consult(c, room, actor, case, kind, data):
         reassign = kind == "reassign"
         desk.require(not reassign or not _staff(c, room, case, prior.handler_id))
         desk.require(reassign or prior.handler_id == actor.person)
-        old = _handover(c, room, prior)
+        authority = _authority(c, room, case, actor.person, account, actor.role)
+        desk.require(authority)
+        old = _handover(c, room, case, prior)
         desk.require(not old or (not old.body["reassign"] and reassign))
         uid, rev = annotate(
             c,
@@ -303,7 +315,7 @@ def consult(c, room, actor, case, kind, data):
             actor,
             "handover_offer",
             prior.id,
-            {"revision": version, "reassign": reassign, "reason": data["reason"]},
+            {"revision": version, "reassign": reassign, "reason": data["reason"], "authority": authority},
         )
         return uid, rev, "offered"
     desk.require(kind == "note" and prior.handler_id == actor.person)
@@ -321,7 +333,7 @@ def decision(c, case, kind):
     ).one_or_none()
 
 
-def choose(c, room, actor, case, action, data):
+def choose(c, room, actor, case, action, data, account):
     scope(c, room)
     _, item, p = permit(c, room, actor, case, lock=True)
     kind = "enrollment" if action == "enroll" else "attribution"
@@ -351,7 +363,7 @@ def choose(c, room, actor, case, action, data):
         desk.require(proposal and proposal.id == data["proposal"] and proposal.body["prior"] == str(row.id))
         author = UUID(proposal.body["author"])
         label = proposal.body["source"]
-        desk.require(author != actor.person and _staff(c, room, case, author) and published(c, room, label))
+        desk.require(author != actor.person and _still_authorized(c, room, case, proposal) and published(c, room, label))
         # The request and its independent review each have a durable author. No impersonated browser session.
         proof, _ = annotate(
             c, room, actor, "source_ruling", case, {"request": str(proposal.id), "reason": reason}
@@ -369,10 +381,13 @@ def choose(c, room, actor, case, action, data):
         desk.require(
             not prior
             or prior.body["prior"] != str(row.id)
-            or not _staff(c, room, case, UUID(prior.body["author"]))
+            or not _still_authorized(c, room, case, prior)
         )
+        authority = _authority(c, room, case, actor.person, account, actor.role)
+        desk.require(authority)
         ref, seq = annotate(
-            c, room, actor, "source_proposal", case, {"prior": str(row.id), "source": label, "reason": reason}
+            c, room, actor, "source_proposal", case,
+            {"prior": str(row.id), "source": label, "reason": reason, "authority": authority},
         )
         return ref, seq, "proposed"
     desk.require(action == "resolve" and not row.work_id)
@@ -519,7 +534,7 @@ def read(c, room, actor):
         entry = {"label": name, "case": a.case, "alias": a.alias}
         if sales or lead:
             eligible = bool(prospect and _staff(c, room, a.case, prospect.handler_id))
-            offer = _handover(c, room, prospect) if prospect else None
+            offer = _handover(c, room, a.case, prospect) if prospect else None
             entry.update(
                 revision=prospect.revision if prospect else 0,
                 own=bool(prospect and prospect.handler_id == actor.person),
@@ -584,7 +599,7 @@ def read(c, room, actor):
                 attr
                 and proposal
                 and proposal.body["prior"] == str(attr.id)
-                and _staff(c, room, a.case, UUID(proposal.body["author"]))
+                and _still_authorized(c, room, a.case, proposal)
             ):
                 entry["proposal"] = {
                     "id": proposal.id,

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
-from . import desk
+from . import desk, progress
 from .media_review import CHANNELS, plateau
 
 ANGLES = {
@@ -28,7 +28,7 @@ def normalized(value):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", value)).casefold()
 
 
-def assessment(c, room, slot, label, row):
+def assessment(c, room, slot, label, row, *, source=None):
     release = slot.releases[row["content"]["release"]]
     data = row["content"]
     issues = []
@@ -62,7 +62,7 @@ def assessment(c, room, slot, label, row):
             selected = {str(i) for i in release.locations}
             allowed = {
                 str(loc["page"])
-                for loc in desk.sourcing.source_for(c, slot, row)["locations"]
+                for loc in (source or desk.sourcing.source_for(c, slot, row))["locations"]
                 if loc["id"] in selected and "page" in loc
             }
             if not set(re.findall(r"第(\d+)页", cleaned)) <= allowed:
@@ -221,12 +221,20 @@ def adopt(c, room, actor, slot, row, body):
     return result
 
 
-def details(c, room, slot, label, row, editor):
-    extra = {"assessment": assessment(c, room, slot, label, row)}
+def activity(c, room, slot, row):
+    paused = suggestion_epoch(c, room) is None
+    latest = offer(c, room, slot, row)
+    hint = progress.mark(slot.work, row["revision"], row["state"], latest and latest["id"], paused)
+    return hint, latest, paused
+
+
+def details(c, room, slot, label, row, editor, *, source=None):
+    extra = {"assessment": assessment(c, room, slot, label, row, source=source)}
     if editor:
+        hint, latest, paused = activity(c, room, slot, row)
+        extra["progress"] = hint["cursor"]
         if room.evaluation:
-            extra["suggestions_paused"] = suggestion_epoch(c, room) is None
-        latest = offer(c, room, slot, row)
+            extra["suggestions_paused"] = paused
         extra["suggestion"] = {k: latest[k] for k in ("id", "editable", "method")} if latest else None
     extra["adopted"] = list(
         c.scalars(

@@ -208,6 +208,7 @@ def resign(c, desk, staff):
         {"scope": scope},
     )
     c.execute(text("UPDATE identity_scope SET current_rev=2 WHERE id=:scope"), {"scope": scope})
+    return scope
 
 
 @pytest.mark.parametrize("setup", ["batch"], indirect=True)
@@ -635,3 +636,73 @@ def test_reports_ui(reception, channel):
         assert end["review"]["choice"] == "同一受众验证开场顺序"
         assert amounts(end["rows"][0]["summary"]["total"]) == (4, 930000, 218000, 712000)
         assert end["rows"][0]["summary"]["total"] == end["rows"][1]["summary"]["total"]
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+def test_held_restore_does_not_reauthorize_pending_work(reception):
+    """A valid new login may read the old receipt, but cannot revive an outstanding delegation."""
+    import secrets
+    from hashlib import sha256
+
+    import psycopg
+    from alembic import command
+    from sourcing_lab import plan
+
+    desk, tokens, _ = reception
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        data = fill(b, desk)
+        one, five = data["M01"], data["M05"]
+        key = str(uuid4())
+        old = b.post("admissions", url(one, "offer"), reason(1), key)
+        b.post("admissions", url(five, "sources/resolve"), dict(reason(1), source="BL-A", basis="work"))
+        change = dict(reason(2), source="DY-B", basis="work")
+        proposed = b.post("admissions", url(five, "sources/propose"), change)
+        assert item(b, "M01", "sales2")["offer"] == old["resource_id"]
+        assert item(b, "M05", "sales2")["proposal"]["id"] == proposed["resource_id"]
+        with desk.engine.begin() as c:
+            scope_id = resign(c, desk, "顾问甲")
+        assert b.get("admissions", "operations/current", key).status_code == 404
+        assert b.get("admissions", "reception").status_code == 404
+        assert item(b, "M01", "sales2")["offer"] is None
+        assert "proposal" not in item(b, "M05", "sales2")
+        with desk.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+            db = c.connection.driver_connection
+            db.execute(plan(command.downgrade, "0010:0009"))
+            assert desk.revision() is None and client.get("/api/v1/health/ready").status_code == 503
+            with pytest.raises(psycopg.errors.RaiseException, match="held sourcing"):
+                db.execute(plan(command.upgrade, "0009:0010"))
+            db.execute("ROLLBACK")
+            db.execute(plan(command.upgrade, "0009:0010", "restore=held"))
+        assert desk.revision() == "0010"
+        assert b.get("admissions", "operations/current", key).status_code == 404
+        assert item(b, "M01", "sales2")["removed"]
+        fresh = secrets.token_urlsafe(32)
+        with desk.engine.begin() as c:
+            local(c)
+            c.execute(text("""INSERT INTO identity_decision
+                (scope_id,rev,prev_rev,allowed,valid_from,actor_id,basis_ref,recorded_at)
+                SELECT scope_id,3,2,true,clock_timestamp(),actor_id,basis_ref,clock_timestamp()
+                FROM identity_decision WHERE scope_id=:id AND rev=2"""), {"id": scope_id})
+            c.execute(text("UPDATE identity_scope SET current_rev=3 WHERE id=:id"), {"id": scope_id})
+            account = c.scalar(text("""UPDATE web_session SET revoked_at=now() WHERE token_digest=:token
+                RETURNING account_id"""), {"token": sha256(tokens["admissions"].encode()).hexdigest()})
+            c.execute(text("""INSERT INTO web_session
+                SELECT gen_random_uuid(),id,:digest,session_epoch,now(),now()+interval '1 hour',
+                now()+interval '1 day',NULL FROM account WHERE id=:id"""),
+                {"id": account, "digest": sha256(fresh.encode()).hexdigest()})
+        assert b.get("admissions", "operations/current", key).status_code == 401
+        new = Browser(client, dict(tokens, admissions=fresh))
+        assert new.get("admissions", "operations/current", key).json()["operation_id"] == old["operation_id"]
+        assert new.get("sales2", "operations/current", key).status_code == 404
+        assert item(new, "M01")["net"] == 198000
+        visible = item(new, "M01", "sales2")["offer"], "proposal" in item(new, "M05", "sales2")
+        accept = new.post("sales2", url(one, "accept"), dict(reason(1), offer=old["resource_id"]), code=(200,409))
+        approve = new.post("sales2", url(five, "approve"),
+                           dict(reason(2), proposal=proposed["resource_id"]), code=(200,409))
+        assert (visible, accept, approve) == ((None, False), 409, 409)
+        retry = new.post("admissions", url(one, "offer"), reason(1))
+        follow = new.post("admissions", url(five, "sources/propose"), change)
+        new.post("sales2", url(one, "accept"), dict(reason(1), offer=retry["resource_id"]))
+        new.post("sales2", url(five, "approve"), dict(reason(2), proposal=follow["resource_id"]))
+        assert item(new, "M01", "sales2")["own"] and item(new, "M05")["source"] == "DY-B"
+        assert item(new, "M01")["net"] == 198000

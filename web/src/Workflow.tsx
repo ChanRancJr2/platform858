@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
+import {unavailable,useProgress} from "./useProgress";
 import "./workflow.css";
 import {Receipts,type Observation} from "./Rights";
 import {Checks, FactSheet, Fields, SourceDesk, SourceMode, modes,
@@ -22,7 +23,7 @@ type Item = {
   label:string; work:string; revision:number; state:string; channel:string; draft:string|null;
   content?:Copy; initial?:Copy; own:boolean; complete:boolean;
   submission:string; approval:string; edition:string; delivery:string; simulated:string;
-  suggestions_paused?:boolean;
+  suggestions_paused?:boolean; progress?:string;
   brief?:{audience:string; question:string; goal:string; stage:string; mode?:string; action?:string; missing?:string[]; manual?:string};
   brief_id?:string; source?:Source; assessment?:Quality; suggestion?:Suggestion;
   destination?:string;channels?:string[];observations?:Observation[];
@@ -80,7 +81,22 @@ function Missing({item,send}:{item:Item;send:Send}){
   </form>;
 }
 
-function Editor({item,send}:{item:Item;send:Send}){
+type Edits = Record<string,string>;
+type OnEdit = (edits:Edits)=>void;
+type LocalDraft = {work:string; stamp:string; version?:string; permit?:number; changes:Edits};
+const stamp=(w:Item)=>[w.work,w.revision,w.state,w.draft].join("/");
+function Unsubmitted({changes}:{changes:Edits}){
+  const labels:Edits={...fields,subtitle:"字幕稿",release:"取材选项"};
+  return <section aria-label="未保存的修改">
+    <p className="wf-warn" role="alert">已有新版，未保存的修改已转为只读。请先复制，再点刷新进度。</p>
+    {Object.entries(changes).map(([k,value])=><div key={k}>
+      <label htmlFor={"unsaved-"+k}>未保存的{labels[k]}</label>
+      <textarea id={"unsaved-"+k} readOnly rows={k==="copy"||k==="subtitle"?7:2} value={value}/>
+    </div>)}
+  </section>;
+}
+
+function Editor({item,send,edited}:{item:Item;send:Send;edited:OnEdit}){
   const base=item.content??item.initial!;
   const path="works/"+item.work+"/";
   const current={expected_revision:item.revision,channel:item.channel,draft:item.draft};
@@ -90,7 +106,11 @@ function Editor({item,send}:{item:Item;send:Send}){
     const values=input(form);
     return Object.fromEntries(Object.entries(values).filter(([k,v])=>!item.content||base[k as keyof Copy]!==v));
   }
-  return <><form onChange={e=>setDirty(Object.keys(patch(e.currentTarget)).length>0)}
+  return <><form onChange={e=>{
+        const changes=patch(e.currentTarget);
+        setDirty(Object.keys(changes).length>0);
+        edited(changes);
+      }}
       onSubmit={e=>{e.preventDefault();send(path+"drafts",{...current,patch:patch(e.currentTarget)})}}>
     <h3>{item.state==="returned"?"修订稿件":"编辑稿件"}</h3>
     <label>授权取材<select name="release" defaultValue={base.release}>
@@ -158,7 +178,7 @@ function Diagram({value:{a,b,points}}:{value:Chart}){
   </svg><figcaption>{title} · 均从零开始</figcaption></figure>;
 }
 
-function Work({item:w,role,send}:{item:Item;role:string;send:Send}){
+function Work({item:w,role,send,edited}:{item:Item;role:string;send:Send;edited:OnEdit}){
   const edit=role==="editor";
   const writing=edit&&["brief","draft","returned","signed"].includes(w.state);
   const release=w.content&&w.releases[w.content.release];
@@ -189,7 +209,7 @@ function Work({item:w,role,send}:{item:Item;role:string;send:Send}){
         </div>
       </div>}
       {w.destination&&<p className="wf-warn">原签认已停用。请在 {w.destination} 按目标渠道制作并重新送审。</p>}
-      {writing&&<Editor item={w} send={send}/>}
+      {writing&&<Editor item={w} send={send} edited={edited}/>}
       {!!w.channels?.length&&edit&&<details><summary>变更交付渠道</summary>
         <form onSubmit={e=>{e.preventDefault();send("works/"+w.work+"/redirects",
           {...input(e.currentTarget),expected_revision:w.revision,channel:w.channel,
@@ -245,7 +265,13 @@ export function Workflow(){
   const [notice,setNotice]=useState("");
   const [pending,setPending]=useState(!!sessionStorage.getItem(pendingKey));
   const locked=useRef(false);
-  async function load(message=""){
+  const local=useRef<LocalDraft|undefined>(undefined);
+  const [conflict,setConflict]=useState<Edits>();
+  function forget(){
+    local.current=undefined;
+    setConflict(undefined);
+  }
+  async function load(message="",keepChanges=false){
     const key=sessionStorage.getItem(pendingKey);
     if(key){
       const original=await fetch(api+"operations/current",{headers:{"Idempotency-Key":key},cache:"no-store",signal:AbortSignal.timeout(6000)});
@@ -262,11 +288,23 @@ export function Workflow(){
     }
     const res=await fetch(api+"works",{cache:"no-store",signal:AbortSignal.timeout(6000)});
     if(!res.ok){
+      forget();
       setDesk(undefined);
       setNotice([401,404].includes(res.status)?"当前账号无法查看工作台":"服务暂不可用，请稍后刷新。");
       return;
     }
     const next:Desk=await res.json();
+    const edit=local.current;
+    const latest=next.items.find(w=>w.work===edit?.work);
+    // A conflict copy can live only in this session, for the same authorized source.
+    if(!edit||next.csrf!==desk?.csrf||next.role!=="editor"||!latest?.progress||
+        !latest.source||latest.source.version!==edit.version||
+        latest.source.revision!==edit.permit){
+      forget();
+    }else if(stamp(latest)!==edit.stamp){
+      if(keepChanges)setConflict(edit.changes);
+      else forget();
+    }
     setDesk(next);
     setNotice(message);
   }
@@ -275,12 +313,13 @@ export function Workflow(){
     locked.current=true;
     setBusy(true);
     try{await task()}catch{
+      forget();
       setDesk(undefined);
       setNotice(sessionStorage.getItem(pendingKey)?"响应中断，请查原操作。":"连接中断，请重新读取。");
     }finally{setBusy(false);locked.current=false}
   }
   const send:Send=(path,body)=>void run(async()=>{
-    if(!desk||sessionStorage.getItem(pendingKey))return;
+    if(!desk||conflict||sessionStorage.getItem(pendingKey))return;
     const key=crypto.randomUUID();
     sessionStorage.setItem(pendingKey,key);
     setPending(true);
@@ -294,7 +333,7 @@ export function Workflow(){
     setPending(false);
     await load(response.ok?"操作已记录 · "+phases[result.state]:
       response.status===409?"状态已变化或条件未满足，请核对当前版。":
-      response.status===422?"字段或操作号有误，请核对输入。":"操作被拒绝，请核对当前权限。");
+      response.status===422?"字段或操作号有误，请核对输入。":"操作被拒绝，请核对当前权限。",response.status===409);
   });
   useEffect(()=>{document.title="营销工作台 · 858";void run(()=>load())},[]);
   const [todo,setTodo]=useState(false);
@@ -304,6 +343,13 @@ export function Workflow(){
   const requested=new URLSearchParams(location.search).get("work");
   const current=requested&&!selected?visible.find(w=>w.work===requested):
     visible.find(w=>w.label===selected)??visible[0];
+  const watch=!busy&&!pending&&desk?.role==="editor"&&current&&(conflict||["draft","returned","signed"].includes(current.state));
+  const status=useProgress(watch?current?.work:undefined,current?.progress,()=>void run(()=>load("",true)),()=>{
+    if(locked.current)return;
+    forget();
+    setDesk(undefined);
+    setNotice(unavailable);
+  });
   return <div className="wf">
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
@@ -321,15 +367,21 @@ export function Workflow(){
         </section>:desk.sources?<SourceDesk items={desk.sources} role={desk.role} send={send}/>:
           desk.intake?<Enrollment row={desk.intake} role={desk.role} send={send}/>:<div className="wf-layout">
           <nav aria-label="计划作品"><h3>计划作品</h3>
+            {status&&<small>{status}</small>}
             <div className="wf-counts"><span>已签认 {signed} / {desk.items.length}</span>
               <span>已确认交付 {published} / {desk.items.length}</span>
-              <button onClick={()=>setTodo(!todo)}>{todo?"显示全部":"只看未交付"}</button></div>
-            {visible.map(w=><button key={w.work} aria-pressed={w===current} onClick={()=>select(w.label)}>
+              <button disabled={!!conflict} onClick={()=>setTodo(!todo)}>{todo?"显示全部":"只看未交付"}</button></div>
+            {visible.map(w=><button key={w.work} disabled={!!conflict} aria-pressed={w===current} onClick={()=>{
+              if(w!==current){forget();select(w.label)}
+            }}>
               <span><b>{w.label}</b>{channelName(w)} · {isVideo(w)?"视频":"图文"}</span>
               <span>{phases[w.state]}</span></button>)}
           </nav>
-          <section className="wf-panel">{current?<Work key={[current.work,current.revision,current.state,current.draft].join("/")}
-            item={current} role={desk.role} send={send}/>:<p>{todo?"暂无未交付作品。":requested?"该作品未分配或已失权。":"暂无分配作品。"}</p>}</section>
+          <section className="wf-panel">{conflict?<Unsubmitted changes={conflict}/>:current?<Work key={stamp(current)}
+            item={current} role={desk.role} send={send} edited={changes=>{
+              local.current=Object.keys(changes).length?{work:current.work,stamp:stamp(current),
+                version:current.source?.version,permit:current.source?.revision,changes}:undefined;
+            }}/>:<p>{todo?"暂无未交付作品。":requested?"该作品未分配或已失权。":"暂无分配作品。"}</p>}</section>
         </div>}
       </fieldset>}
     </main>

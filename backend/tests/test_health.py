@@ -91,3 +91,33 @@ async def test_request_fails_closed_on_session_store_error(capsys):
     assert result.status_code == 503
     assert result.json()["error"]["code"] == "UNAVAILABLE"
     assert "do-not-expose" not in result.text + capsys.readouterr().err
+
+@pytest.mark.anyio
+async def test_validation_does_not_repeat_private_input(capsys):
+    from types import SimpleNamespace
+
+    desk = SimpleNamespace(origin="http://127.0.0.1:8580", academy=None, market=None,
+                           sources={}, evaluation=None, studio=None)
+    transport = httpx.ASGITransport(app=create_app(desk=desk))
+    async with httpx.AsyncClient(transport=transport, base_url=desk.origin) as session:
+        for path in ("briefs", "payments", "works/not-an-id/drafts"):
+            response = await session.post("/api/v1/" + path, json={"example": "private-note-858"},
+                                          headers={"Idempotency-Key": "private-key-858"})
+            assert response.status_code == 422
+            assert "private-" not in response.text + capsys.readouterr().err
+            assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.anyio
+async def test_broken_diagnostic_sink_does_not_erase_http_result(client, monkeypatch):
+    import sys
+    from unittest.mock import Mock
+
+    sink = Mock()
+    sink.write.side_effect = OSError("diagnostic channel unavailable")
+    with monkeypatch.context() as failure:
+        failure.setattr(sys, "stderr", sink)
+        result = await client.get("/api/v1/health/live")
+    assert result.status_code == 200 and result.json() == {"status": "alive"}
+    assert result.headers["x-diagnostic-status"] == "degraded"
+    assert result.headers["x-request-id"]

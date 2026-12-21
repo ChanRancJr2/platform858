@@ -1,6 +1,7 @@
 """First enrollment, attribution and verified voucher posting. Internal only."""
 
 import re
+from datetime import datetime
 from hashlib import sha256
 from uuid import uuid4
 
@@ -62,13 +63,110 @@ def confirm(c, actor, case, kind, proof_digest, *, sources=()):
     )
 
 
-def post(c, actor, case, namespace, number, cents, occurred, *, original=None, report_id=None):
+def _lock_issuer(c, actor, args):
+    if not c.scalar(
+        text("""
+        SELECT id FROM p032_v1.scope_object WHERE id=:ns AND org_id=:org
+        AND kind='issuer' FOR UPDATE
+    """),
+        args,
+    ):
+        raise InvalidRecord("unknown issuer")
+    _case(c, actor, args["case"], "cashier")
+
+
+def _require_original(c, args):
+    if not c.scalar(
+        text("""
+        SELECT v.id FROM p032_v1.voucher v JOIN p032_v1.ledger_entry l
+          ON l.voucher_id=v.id AND l.action='accept'
+        WHERE v.id=:original AND v.case_id=:case AND v.org_id=:org
+          AND v.direction='in' AND l.occurred_at<=:occurred
+          AND (SELECT action FROM p032_v1.voucher_decision
+               WHERE voucher_id=v.id ORDER BY revision DESC LIMIT 1)='accept'
+        FOR UPDATE OF v
+    """),
+        args,
+    ):
+        raise InvalidRecord("unverified original")
+
+
+def _fingerprint(namespace, number, case, cents, original, occurred):
+    payload = repr((namespace, number, case, cents, original, occurred.isoformat()))
+    return sha256(payload.encode()).hexdigest()
+
+
+def _decision(c, actor, args, revision, action, fingerprint):
+    c.execute(
+        text("""
+        INSERT INTO p032_v1.voucher_decision
+        VALUES(:decision,:voucher,:revision,:action,:person,:raw,now())
+    """),
+        dict(args, revision=revision, action=action),
+    )
+    if action == "accept":
+        receipt = actor.proof(c, "ledger_receipt", args["voucher"], fingerprint)
+        c.execute(
+            text("""
+            INSERT INTO p032_v1.ledger_entry
+                (id,voucher_id,decision_id,action,receipt_ref,occurred_at,recorded_at)
+            VALUES(gen_random_uuid(),:voucher,:decision,'accept',:receipt,:occurred,now())
+        """),
+            dict(args, receipt=receipt),
+        )
+    return action
+
+
+def resolve_refund(c, actor, case, hold, *, accept, occurred):
+    """Settle an existing reservation under the same issuer, case and payment locks."""
+    actor.check(c, "cashier", case)
+    if type(accept) is not bool or not isinstance(occurred, datetime) or occurred.utcoffset() is None:
+        raise ValueError("unverified refund")
+    args = dict(org=actor.org, case=case, voucher=hold, person=actor.person, occurred=occurred, decision=uuid4())
+    args["ns"] = c.scalar(
+        text("""SELECT namespace_id FROM p032_v1.voucher
+                WHERE org_id=:org AND case_id=:case AND id=:voucher AND direction='refund'"""), args
+    )
+    if not args["ns"]:
+        raise InvalidRecord("unknown refund")
+    _lock_issuer(c, actor, args)
+    row = c.execute(
+        text("""
+        SELECT v.original_id, v.original_no, v.cents, e.digest, d.revision, d.action
+        FROM p032_v1.voucher v JOIN p032_v1.voucher_report r ON r.id=v.report_id
+        JOIN p032_v1.evidence e ON e.id=r.evidence_ref AND e.org_id=v.org_id
+           AND e.kind='voucher_report' AND e.object_ref=r.id
+        JOIN p032_v1.voucher_decision d ON d.voucher_id=v.id
+        WHERE v.id=:voucher AND v.namespace_id=:ns AND v.case_id=:case AND v.org_id=:org
+          AND v.direction='refund' AND EXISTS (
+            SELECT 1 FROM p032_v1.voucher_decision
+            WHERE voucher_id=v.id AND revision=1 AND action='reserve' AND evidence_ref=r.evidence_ref)
+        ORDER BY d.revision DESC LIMIT 1
+    """), args
+    ).one_or_none()
+    if not row or row.digest != _fingerprint(args["ns"], row.original_no, case, row.cents, row.original_id, occurred):
+        raise InvalidRecord("unverified refund")
+    args["original"] = row.original_id
+    _require_original(c, args)
+    action = "accept" if accept else "release"
+    if row.revision == 2 and row.action == action:
+        return "reuse"
+    if row.revision != 1 or row.action != "reserve":
+        raise InvalidRecord("already settled")
+    args["raw"] = actor.proof(c, "refund_" + action, hold, row.digest)
+    return _decision(c, actor, args, 2, action, row.digest)
+
+
+def post(c, actor, case, namespace, number, cents, occurred, *, original=None, report_id=None, reserve=False):
     """Immutable raw number, per-issuer serialization. Amounts in integer cents only."""
     actor.check(c, "cashier", case)
     if (
         type(cents) is not int
         or not 0 < cents < 2**63
-        or occurred.tzinfo is None
+        or not isinstance(occurred, datetime)
+        or occurred.utcoffset() is None
+        or type(reserve) is not bool
+        or (reserve and original is None)
         or not isinstance(number, str)
         or not re.fullmatch(r"[A-Z0-9-]{1,64}", number)
     ):
@@ -87,15 +185,7 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
         voucher=uuid4(),
         decision=uuid4(),
     )
-    if not c.scalar(
-        text("""
-        SELECT id FROM p032_v1.scope_object WHERE id=:ns AND org_id=:org
-        AND kind='issuer' FOR UPDATE
-    """),
-        args,
-    ):
-        raise InvalidRecord("unknown issuer")
-    _case(c, actor, case, "cashier")
+    _lock_issuer(c, actor, args)
     # The lab issuer permits only an uppercase prefix and a decimal serial.
     match = re.fullmatch(r"([A-Z]*)([0-9]+)", number)
     if not match:
@@ -104,8 +194,10 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
     args["pattern"] = "^" + prefix + "0*" + (digits.lstrip("0") or "0") + "$"
     existing = c.execute(
         text("""
-        SELECT v.id,v.case_id,v.cents,v.original_id,v.original_no,d.actor_id,d.action,l.occurred_at
-        FROM p032_v1.voucher v JOIN LATERAL (
+        SELECT v.id,v.case_id,v.cents,v.original_id,v.original_no,d.actor_id,d.action,l.occurred_at,e.digest
+        FROM p032_v1.voucher v JOIN p032_v1.voucher_report r ON r.id=v.report_id
+        JOIN p032_v1.evidence e ON e.id=r.evidence_ref
+        JOIN LATERAL (
             SELECT actor_id,action FROM p032_v1.voucher_decision WHERE voucher_id=v.id
             ORDER BY revision DESC LIMIT 1
         ) d ON true LEFT JOIN p032_v1.ledger_entry l ON l.voucher_id=v.id AND l.action='accept'
@@ -115,16 +207,7 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
         args,
     ).one_or_none()
     if not existing and original is not None:
-        if not c.scalar(
-            text("""
-            SELECT v.id FROM p032_v1.voucher v WHERE v.id=:original AND v.case_id=:case
-              AND v.direction='in' AND (SELECT action FROM p032_v1.voucher_decision
-                WHERE voucher_id=v.id ORDER BY revision DESC LIMIT 1)='accept'
-            FOR UPDATE
-        """),
-            args,
-        ):
-            raise InvalidRecord("unverified original")
+        _require_original(c, args)
         available = c.scalar(
             text("""
             SELECT base.cents-coalesce(sum(r.cents) FILTER (WHERE
@@ -137,8 +220,7 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
         )
         if cents > available:
             raise InvalidRecord("refund limit")
-    payload = repr((namespace, number, case, cents, original, occurred.isoformat()))
-    fingerprint = sha256(payload.encode()).hexdigest()
+    fingerprint = _fingerprint(namespace, number, case, cents, original, occurred)
     args["raw"] = actor.proof(c, "voucher_report", args["report"], fingerprint)
     c.execute(
         text("""
@@ -147,14 +229,13 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
         args,
     )
     if existing:
-        if (
-            existing.case_id,
-            existing.original_no,
-            existing.cents,
-            existing.original_id,
-            existing.action,
-            existing.occurred_at,
-        ) == (case, number, cents, original, "accept", occurred):
+        same = (existing.case_id, existing.original_no, existing.cents, existing.original_id) == (
+            case, number, cents, original
+        )
+        if same and (
+            (existing.action == "accept" and existing.occurred_at == occurred)
+            or (reserve and existing.action == "reserve" and existing.digest == fingerprint)
+        ):
             return "reuse", existing.id
         c.execute(
             text("""
@@ -164,7 +245,6 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
             dict(args, prior=existing.id, actor=existing.actor_id),
         )
         return "conflict", None
-    args["receipt"] = actor.proof(c, "ledger_receipt", args["voucher"], fingerprint)
     c.execute(
         text("""
         INSERT INTO p032_v1.voucher
@@ -173,22 +253,8 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None, r
     """),
         args,
     )
-    c.execute(
-        text("""
-        INSERT INTO p032_v1.voucher_decision
-        VALUES(:decision,:voucher,1,'accept',:person,:raw,now())
-    """),
-        args,
-    )
-    c.execute(
-        text("""
-        INSERT INTO p032_v1.ledger_entry
-            (id,voucher_id,decision_id,action,receipt_ref,occurred_at,recorded_at)
-        VALUES(gen_random_uuid(),:voucher,:decision,'accept',:receipt,:occurred,now())
-    """),
-        args,
-    )
-    return "accept", args["voucher"]
+    action = "reserve" if reserve else "accept"
+    return _decision(c, actor, args, 1, action, fingerprint), args["voucher"]
 
 
 def totals(c, actor, term, course):

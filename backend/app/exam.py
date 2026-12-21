@@ -489,6 +489,10 @@ def paper_view(c, room, student, guard):
     return result
 
 
+def _dispute_key(point):
+    return point["slot"], point["point"]
+
+
 def staff(c, room, actor):
     require(actor.role in ("instructor", "moderator"))
     a = room.academy
@@ -499,6 +503,8 @@ def staff(c, room, actor):
     ]
     if not paper:
         return {"learners": people, "bank": options(c, room)} if actor.role == "instructor" else {}
+    reviewing = actor.role == "moderator"
+    disputed = set()
     result = []
     for item in people:
         student = a.students[item["student"]]
@@ -507,8 +513,11 @@ def staff(c, room, actor):
             continue
         row = received(c, room, student)
         case = pending(c, room, row.id) if row else None
-        if actor.role == "moderator" and not case:
-            continue
+        if reviewing:
+            if not case or phase != "closed":
+                continue
+            dispute = _dispute_key(case)
+            disputed.add(dispute)
         status = market.latest(c, room, "exam_notice", student.person)
         entry = dict(
             item,
@@ -522,17 +531,33 @@ def staff(c, room, actor):
         if row and phase == "closed":
             entry["answers"] = academy.read(c, room, row.answer_ref, "exam_response")["answers"]
             entry["grades"] = signed(c, room, row.id)
-            proposal = market.latest(c, room, "rubric_candidate", row.id)
             current_basis = basis(c, room, paper)
             entry["blocked"] = not current_basis
-            if proposal and current_basis and proposal.body["basis"] == current_basis:
-                entry["candidate"] = {"points": proposal.body["points"], "late": proposal.body["late"]}
+            if reviewing:
+                # A second open appeal never widens access to this learner's other answers.
+                entry["answers"] = [v for v in entry["answers"] if _dispute_key(v) == dispute]
+                for grade in entry["grades"]:
+                    grade["points"] = [p for p in grade["points"] if _dispute_key(p) == dispute]
+            else:
+                proposal = market.latest(c, room, "rubric_candidate", row.id)
+                if proposal and current_basis and proposal.body["basis"] == current_basis:
+                    entry["candidate"] = {"points": proposal.body["points"], "late": proposal.body["late"]}
         result.append(entry)
+    points = paper["rubric"]["points"]
+    questions = paper["questions"]
+    if reviewing:
+        if not disputed:
+            return {}
+        slots = {slot for slot, _ in disputed}
+        points = [
+            {k: p[k] for k in ("slot", "point", "label", "max")} for p in points if _dispute_key(p) in disputed
+        ]
+        questions = [{"slot": q["slot"], "prompt": q["prompt"]} for q in questions if q["slot"] in slots]
     return {
         "exam": a.exam,
         "version": paper["version"],
-        "points": paper["rubric"]["points"],
-        "questions": paper["questions"],
+        "points": points,
+        "questions": questions,
         "start": paper["start"],
         "due": paper["due"],
         "release": paper["release"],

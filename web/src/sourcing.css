@@ -22,3 +22,7 @@
   .wf .wf-heading span { max-width:100%; }
   .wf header .wf-wrap { flex-wrap:wrap; padding-block:10px; gap:6px; }
 }
+.src-regions svg {display:block; width:100%; max-width:580px; margin:14px auto 0; background:white; fill:#163754;}
+.src-regions rect {fill:#edf5f8;stroke:#c0d5db;stroke-width:2;}
+.src-regions rect[data-active=true] {fill:#fff5e0;stroke:#ba6512;stroke-width:3;}
+.src-regions button[aria-pressed=true] {background:#163754;color:white;}

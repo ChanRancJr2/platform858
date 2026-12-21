@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import text
 
-from . import campaign, course_jobs, desk
+from . import campaign, course_jobs, desk, progress
 from .course import chapters, related
 from .evidence_checks import Control, Span
 from .materials import Permit, Scope, current
@@ -132,6 +132,7 @@ def _track(c, room, source):
         "seconds": source.seconds,
         "state": row.status,
         "revision": row.revision,
+        "progress": progress.mark(source.job.task.task, row.revision, row.status)["cursor"],
         "attempt": attempt.id if attempt and attempt.can_write else None,
         "tries": attempt.try_no if attempt else 0,
         "gap": sections[0].missing(chosen) if chosen else (),

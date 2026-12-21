@@ -16,7 +16,7 @@ from . import campaign, course_jobs, delivery_review, editorial, enrollment, sou
 from . import market as business
 from . import studio as production
 from .impact import Adoption, InvalidRecord, seal_draft
-from .materials import Permit, Scope, current
+from .materials import Permit, Scope, current, recheck_locked
 from .media_review import convolution, parse_vtt
 
 if TYPE_CHECKING:
@@ -210,7 +210,7 @@ def selection_digest(slot, body):
     )
 
 
-def snapshot(c, desk, slot, *, lock=False):
+def snapshot(c, desk, slot, *, lock=False, checked=None):
     args = {"work": slot.work, "org": desk.org, "plan": desk.plan}
     if lock:
         # Lock first, then re-read the entire state under a fresh statement snapshot.
@@ -250,7 +250,8 @@ def snapshot(c, desk, slot, *, lock=False):
     if not row:
         return {"state": "new", "revision": 0}
     if bool(row.brief.get("binding")) != bool(slot.packet) or (
-        slot.packet and row.brief["binding"] != fingerprint(sourcing.packet_body(c, slot.packet))
+        slot.packet
+        and row.brief["binding"] != (checked.binding if checked else fingerprint(sourcing.packet_body(c, slot.packet)))
     ):
         return {"state": "blocked", "revision": 0}
     if fingerprint(row.brief) != row.brief_digest or (
@@ -296,25 +297,40 @@ def charts(release):
 
 def catalog(c, desk, actor):
     items = []
+    # Bind the full registered packet to this request. Do not share across actors or transactions.
+    packets: dict[sourcing.Packet, sourcing.Approved | None] = {}
+    allowed = set()
     for label, slot in sorted(desk.slots.items(), key=lambda pair: pair[1].permit.scope):
         if slot.work not in actor.assigned:
             continue
         base = {"label": label, "work": slot.work}
-        if not visible(c, slot):
+        checked = None
+        if p := slot.packet:
+            if slot.scope == p.scope and slot.permit == p.target:
+                if p not in packets:
+                    packets[p] = sourcing.approved(c, p)
+                checked = packets[p]
+            authorized = checked is not None
+        else:
+            authorized = visible(c, slot)
+        if not authorized:
             items.append(dict(base, state="blocked", revision=0))
             continue
-        row = snapshot(c, desk, slot)
+        allowed.add(slot.permit)
+        row = snapshot(c, desk, slot, checked=checked)
         if row["state"] == "blocked":
             items.append(dict(base, **row))
             continue
         if slot.packet:
-            base["source"] = sourcing.source_for(c, slot, row)
+            base["source"] = sourcing.source_for(c, slot, row, checked=checked)
             if row["state"] in ("new", "needs_input"):
                 row.pop("maker_id", None)
                 items.append(dict(base, **row, history=[]))
                 continue
             if row.get("draft"):
-                base.update(editorial.details(c, desk, slot, label, row, actor.role == "editor"))
+                base.update(
+                    editorial.details(c, desk, slot, label, row, actor.role == "editor", source=base["source"])
+                )
         own = row.pop("maker_id", None) == actor.person
         if row.get("edition"):
             own = own or bool(
@@ -359,6 +375,11 @@ def catalog(c, desk, actor):
                 complete=slot.releases[key].complete if key else False,
             )
         )
+    # Shared locks prevent revocation races, but they cannot stop wall time.
+    valid = recheck_locked(c, allowed)
+    for i, item in enumerate(items):
+        if desk.slots[item["label"]].permit not in valid:
+            items[i] = {"label": item["label"], "work": item["work"], "state": "blocked", "revision": 0}
     return sorted(items, key=lambda v: list(desk.slots).index(v["label"]))
 
 

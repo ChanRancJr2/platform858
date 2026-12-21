@@ -7,7 +7,6 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -40,16 +39,17 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
     if desk is not None:
         app.include_router(desk_router(desk))
 
-        @app.exception_handler(RequestValidationError)
-        async def safe_validation(request: Request, exc: RequestValidationError):
-            # Never echo an uploaded clip or editor's personal notes in validation diagnostics.
-            if request.url.path.startswith("/api/v1/studio/"):
-                return JSONResponse({"detail": "invalid production request"}, status_code=422)
-            if request.url.path.startswith(("/api/v1/teaching", "/api/v1/exams", "/api/v1/exam-attempts/",
-                    "/api/v1/sessions/", "/api/v1/answers/", "/api/v1/classes/", "/api/v1/submissions/",
-                    "/api/v1/grades/", "/api/v1/practices/", "/api/v1/remedial-assignments")):
-                return JSONResponse({"detail": "invalid teaching request"}, status_code=422)
-            return await request_validation_exception_handler(request, exc)
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation(request: Request, exc: RequestValidationError):
+        # A validation error can contain the entire input, including headers and attachments.
+        detail = "invalid request"
+        if request.url.path.startswith("/api/v1/studio/"):
+            detail = "invalid production request"
+        elif request.url.path.startswith(("/api/v1/teaching", "/api/v1/exams", "/api/v1/exam-attempts/",
+                "/api/v1/sessions/", "/api/v1/answers/", "/api/v1/classes/", "/api/v1/submissions/",
+                "/api/v1/grades/", "/api/v1/practices/", "/api/v1/remedial-assignments")):
+            detail = "invalid teaching request"
+        return JSONResponse({"detail": detail}, status_code=422)
 
     if campaign is not None:
         app.include_router(campaign_router(campaign))
@@ -70,6 +70,7 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
         request.state.request_id = request_id
         start = perf_counter()
         status = 500
+        response = None
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = request_id
@@ -84,7 +85,12 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
                 "status": status,
                 "elapsed_ms": round((perf_counter() - start) * 1000, 2),
             }
-            print(json.dumps(record), file=sys.stderr, flush=True)
+            try:
+                print(json.dumps(record), file=sys.stderr, flush=True)
+            except (OSError, ValueError):
+                # The business audit is transactional. A broken diagnostic pipe cannot undo it.
+                if response is not None:
+                    response.headers["X-Diagnostic-Status"] = "degraded"
 
     @app.get("/api/v1/health/live")
     async def live():

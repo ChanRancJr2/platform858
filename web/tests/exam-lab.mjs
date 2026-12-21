@@ -28,6 +28,53 @@ await scenario(async open=>{
     if(r.url().endsWith("/submissions"))submissions++;
     if(r.url().endsWith("/receipt"))lookups++;
   });
+  // Simulate a visibility transition without opening another window. Hold the real
+  // GET so the draft cannot briefly appear before classroom access is rechecked.
+  const visibility=hidden=>student.evaluate(hidden=>{
+    if(hidden){
+      Object.defineProperty(document,"hidden",{configurable:true,value:true});
+      Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"});
+    }else{
+      delete document.hidden;
+      delete document.visibilityState;
+    }
+    document.dispatchEvent(new Event("visibilitychange"));
+  },hidden);
+  await visibility(true);
+  await student.getByLabel("重叠区间").waitFor({state:"detached"});
+  const gate=Promise.withResolvers();
+  await student.route("**/api/v1/teaching",async route=>{
+    await gate.promise;
+    await route.continue();
+  },{times:1});
+  const recheck=student.waitForRequest("**/api/v1/teaching");
+  try{
+    await visibility(false);
+    assert.equal((await recheck).method(),"GET");
+    assert.equal(await student.locator("input").count(),0);
+  }finally{gate.resolve()}
+  await ready(student);
+  assert.equal(await student.getByLabel("重叠区间").inputValue(),"[0,1]");
+  assert.equal(await student.getByLabel("卷积值").inputValue(),"1");
+  assert.equal(await student.getByLabel("顶部形状").inputValue(),"平顶");
+  assert.equal(submissions,0);
+  assert.equal(lookups,0);
+  // A different authenticated learner on the same page must neither inherit nor resurrect it.
+  for(const name of ["BO","ALICE"]){
+    await visibility(true);
+    await student.getByLabel("重叠区间").waitFor({state:"detached"});
+    await student.context().addCookies([{name:"__Host-platform858",value:process.env["LAB_"+name],
+      url:"https://127.0.0.1/",httpOnly:true,secure:true,sameSite:"Lax"}]);
+    await visibility(false);
+    await see(student,name==="BO"?/乙同学/:/甲同学/);
+    for(const label of ["重叠区间","卷积值","顶部形状"])assert.equal(await student.getByLabel(label).inputValue(),"");
+    if(name==="BO")await student.getByLabel("卷积值").fill("separate");
+  }
+  assert.equal(submissions,0);
+  assert.equal(lookups,0);
+  await student.getByLabel("重叠区间").fill("[0,1]");
+  await student.getByLabel("卷积值").fill("1");
+  await student.getByLabel("顶部形状").fill("平顶");
   // Commit the real request but discard the receipt body in transit.
   await student.route("**/exam-attempts/*/submissions",async route=>{
     const reply=await route.fetch();

@@ -71,3 +71,77 @@ def test_mkt_rev01():
     assert compare(a, replace(b, through=now - hour), now)[24]["states"] == ["ready", "incomplete"]
     assert compare(a, b, now + hour)[24]["counts"] is None
     assert replace(b, consulted=(("start", b.published), ("end", now))).count(24, now) == ("ready", 1)
+
+@pytest.mark.parametrize("fault", ["missing", "alien", "changed", "storyboard", "metadata"])
+def test_checkpoint_rejects_incomplete_batch_before_copy(tmp_path, fault):
+    import json
+
+    from tests import course_lab as course
+
+    source = tmp_path / "V-01.mp4"
+    source.write_bytes(b"synthetic")
+    source.with_suffix(".json").write_text("{}", encoding="utf8")
+    prior, target = tmp_path / "prior", tmp_path / "target"
+    prior.mkdir()
+    target.mkdir()
+    keys = [key for key, entry in CUTS.items() if entry[0] == source.stem]
+    report = {
+        "assets": {"V-01": {"chapters": []}},
+        "cuts": {key: {"source": "V-01", "duration": 10} for key in keys},
+    }
+    # Build the inventory independently of the producer's checkpoint code.
+    paths = {"V-01-clean.mp4", "V-01.vtt", "V-01.m4a", "V-01-picture.mp4", "V-01.log"}
+    paths.update(f"V-01-{at}.png" for at, _ in LESSONS["V-01"][1])
+    for key in keys:
+        paths.update({key + ext for ext in (".mp4", ".vtt", "-heading.txt", "-prompt.txt")})
+        paths.add(key + "-3.png")
+        elapsed = 0
+        for n, (a, b) in enumerate(CUTS[key][1]):
+            paths.add(f"{key}-{elapsed}.png")
+            elapsed += b - a
+            if key.startswith("DY"):
+                paths.update((key + "-label.txt", f"{key}-{n}.txt"))
+        report["cuts"][key]["duration"] = elapsed
+    assert len(paths) == 54
+    for filename in sorted(paths):
+        (prior / filename).write_bytes(filename.encode())
+    course.checkpoint(prior, "V-01", source, report)
+    path = prior / "V-01-complete.json"
+    data = json.loads(path.read_text("utf8"))
+    if fault == "missing":
+        del data["outputs"]["V-01.m4a"]
+    elif fault == "alien":
+        extra = prior / "V-02.mp4"
+        extra.write_bytes(b"unrelated")
+        data["outputs"][extra.name] = course.digest(extra)
+    elif fault == "changed":
+        (prior / list(data["outputs"])[-1]).write_bytes(b"corrupt")
+    elif fault == "storyboard":
+        data["cuts"]["DY-B"]["duration"] = 19
+    else:
+        data["stats"]["chapters"] = ["bad"]
+    if fault != "metadata":
+        # The summary alone is insufficient. Independently enforce the recipe and every output.
+        data.pop("checksum")
+        data["checksum"] = course._summary_digest(data)
+    path.write_text(json.dumps(data), encoding="utf8")
+    with pytest.raises(ValueError):
+        course.restore(target, prior, "V-01", source, {"assets": {}, "cuts": {}})
+    assert not list(target.iterdir())
+
+
+def test_speech_envelope_and_unmarked_sound_are_separate():
+    from tests.course_audit import align, activity
+
+    original = [0, 2, 1, 0, 4, 5, 0, 1, 0, 0] * 3
+    # Restrict shifts to less than the period of this synthetic signal.
+    delay, ratio = align(original, [0, 0] + original[:-2], maximum=4)
+    assert delay == 40 and ratio > 0.99
+    with pytest.raises(ValueError, match="no speech"):
+        align(original, [0] * len(original))
+    assert activity("silence_start: 0\nsilence_end: 2.12\nsilence_start: 4.2\nsilence_end: 5", 5,
+                    [(2000, 4500, "voice")]) == [[120, -300]]
+    with pytest.raises(ValueError, match="unmarked"):
+        activity("silence_start: 1.5\nsilence_end: 5", 5, [])
+    with pytest.raises(ValueError, match="missing"):
+        activity("silence_start: 0\nsilence_end: 5", 5, [(1000, 2000, "voice")])

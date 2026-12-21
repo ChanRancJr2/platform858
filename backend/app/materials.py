@@ -102,6 +102,19 @@ def current(conn: Connection, wanted: Scope) -> Permit | None:
     return Permit(row.id, row.current_rev) if allowed else None
 
 
+def recheck_locked(conn: Connection, permits: set[Permit]) -> set[Permit]:
+    """Final clock check only. Every returned scope must already have passed current() in this transaction."""
+    if not permits:
+        return set()
+    rows = conn.execute(text("""
+        SELECT s.id, s.current_rev FROM p032_v1.permit_scope s
+        JOIN p032_v1.permit_decision d ON d.scope_id=s.id AND d.rev=s.current_rev
+        WHERE s.id=ANY(:ids) AND d.is_allowed AND d.valid_from <= statement_timestamp()
+          AND (d.valid_until IS NULL OR statement_timestamp() < d.valid_until)
+    """), {"ids": [p.scope for p in permits]})
+    return permits.intersection(Permit(r.id, r.current_rev) for r in rows)
+
+
 @dataclass(frozen=True)
 class Candidate:
     permit: Permit

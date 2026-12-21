@@ -247,7 +247,10 @@ def test_correction_and_return(teaching):
         b = Browser(client, tokens)
         release(b, "课程讲义第 128 页")
         brief(b)
-        draft(b, "XHS-A")
+        _, article = draft(b, "XHS-A")
+        [whole_page] = article["source"]["locations"]
+        assert whole_page["page"] == 128 and set(whole_page) == {"id", "page", "region"}
+        assert "复习页" not in str(article["source"])
         first = view(b)
         history = f"classes/{first['class_id']}/history?membership=1"
         pages = [material_path(first, "v32-126", mode) for mode in ("preview", "attachment", "page")]
@@ -267,6 +270,16 @@ def test_correction_and_return(teaching):
         no_refs = ask(b, spec={"topic": "other"})["resource_id"]
         send(b, no_refs)
         enroll(b)
+        # Confirm the other classroom still has a current grant for this same person.
+        alice = next(st for st in desk.academy.students.values() if st.name == "甲同学")
+        with desk.engine.begin() as c:
+            local(c)
+            assert c.scalar(text("""SELECT count(*) FROM identity_scope s JOIN identity_decision d
+                ON (d.scope_id,d.rev)=(s.id,s.current_rev) JOIN scope_object x ON x.id=s.scope_key
+                WHERE s.kind='member' AND x.kind='class' AND s.person_id=:who AND d.allowed
+                 AND s.scope_key<>:original AND d.valid_from<=statement_timestamp()
+                 AND (d.valid_until IS NULL OR d.valid_until>statement_timestamp())"""),
+                {"who": alice.person, "original": desk.academy.id}) == 1
         assert all(b.get("alice", p).status_code == 404 for p in pages)
         assert segments(b, no_refs).status_code == 404
         send(b, delayed, code=409)
@@ -638,7 +651,7 @@ def test_study_ui(teaching, channel):
 def test_exam_ui(teaching, channel):
     desk, tokens, _ = teaching
     with serve(desk=desk) as client:
-        scenario(client, tokens, channel, "exam", ["instructor", "alice", "moderator"])
+        scenario(client, tokens, channel, "exam", ["instructor", "alice", "bo", "moderator"])
         state = view(Browser(client, tokens))
         assert [g["total"] for g in state["paper"]["grades"]] == [7, 8]
         assert len(state["practice"]["items"]) == 3
@@ -823,3 +836,125 @@ def test_time_based_release_without_teacher(teaching):
             assert not current["paper"].get("questions")
         assert view(b, "bo")["phase"] == "outside"
         print("AC18 submit closed before self-study resumed, automatic timed release")
+
+@pytest.mark.parametrize("seconds", [300, 0])
+def test_review_cannot_open_an_unassigned_paper(teaching, seconds):
+    """W15 is an appeal queue, never an alternate paper preview."""
+    desk, tokens, _ = teaching
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        schedule(b, seconds)
+        assert view(b, "instructor")["questions"]
+        queue = view(b, "moderator")
+        assert not queue.get("learners")
+        assert set(queue) <= {"learners"}, "empty appeal queue disclosed exam fields"
+
+
+def test_review_shows_only_disputed_answers_and_expires(teaching):
+    desk, tokens, _ = teaching
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        schedule(b)
+        submit(b, values=("0", "private-second-response", "private-other-question"))
+        close_exam(b)
+        grade(b)
+        paper = view(b)["paper"]
+        sign = paper["grades"][-1]
+        body = {"receipt": paper["receipt"]["id"], "slot": 1, "point": 1,
+                "reason": "复核第一评分点", "membership": 1}
+        path = "grades/" + sign["id"]
+        appeal = b.post("alice", path + "/appeals", body)
+        queue = view(b, "moderator")
+        [row] = queue["learners"]
+        assert [q["slot"] for q in queue["questions"]] == [1]
+        assert [(p["slot"], p["point"]) for p in queue["points"]] == [(1, 1)]
+        assert [v["value"] for v in row["answers"]] == ["0"]
+        assert [p["decision"] for p in row["grades"][0]["points"]] == [sign["points"][0]["decision"]]
+        assert "private-" not in repr(queue)
+        change = grade_body(queue, row, [mark(1, 1, 1, "overlap")], 1)
+        b.post("moderator", path + "/revisions", dict(change, appeal=appeal["resource_id"]))
+        assert set(view(b, "moderator")) <= {"learners"}
+        original = view(b, "instructor")["learners"][0]
+        assert len(original["answers"]) == 3 and len(original["grades"][-1]["points"]) == 3
+
+
+def test_deadline_during_submission_is_atomic(teaching, monkeypatch):
+    """The first paper survives, a second learner cannot slip past the deadline while writing."""
+    from app import academy
+
+    desk, tokens, _ = teaching
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        roster = view(b, "instructor")["learners"]
+        with desk.engine.connect() as c:
+            now = academy.clock(c)
+        due = now + timedelta(seconds=3)
+        payload = {"students": [u["student"] for u in roster[:2]],
+                   "start": (now - timedelta(seconds=3)).isoformat(), "due": due.isoformat(),
+                   "release": (due + timedelta(minutes=2)).isoformat(),
+                   "questions": [{"code": "shift", "scale": [4]}]}
+        b.post("instructor", "exams", payload, code=201)
+        original = submit(b, values=("1",))
+        before = view(b, "bo")
+        path = f"exam-attempts/{before['paper']['id']}/"
+        key = str(uuid4())
+        real = academy.assignment
+        called = []
+
+        def delayed(c, *args, **kwargs):
+            job = real(c, *args, **kwargs)
+            called.append(job)
+            c.execute(text("SELECT pg_sleep(greatest(0,extract(epoch FROM (:due - clock_timestamp()))))"),
+                      {"due": due})
+            return job
+
+        with monkeypatch.context() as slow:
+            slow.setattr(academy, "assignment", delayed)
+            b.post("bo", path + "submissions", answer_body(before, ("2",)), key, code=409)
+        assert len(called) == 1
+        assert b.get("bo", path + "receipt").json() == {"receipt": None, "accepting": False}
+        assert b.get("bo", "operations/current", key).status_code == 404
+        assert b.get("alice", path + "receipt").json()["receipt"]["id"] == original["resource_id"]
+        with desk.engine.begin() as c:
+            local(c)
+            assert c.scalar(text("SELECT count(*) FROM paper_receipt WHERE exam_id=:id"),
+                            {"id": desk.academy.exam}) == 1
+            assert c.scalar(text("SELECT count(*) FROM duty WHERE id=:id"), {"id": called[0]}) == 0
+
+def test_two_appeals_do_not_expand_each_others_evidence(teaching):
+    desk, tokens, _ = teaching
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        schedule(b)
+        submit(b, "alice", ("first-A", "secret-A12", "secret-A21"))
+        submit(b, "bo", ("secret-B11", "secret-B12", "second-B"))
+        close_exam(b)
+        grade(b)
+        grade(b, 1)
+        pending = {}
+        for learner, slot in (("alice", 1), ("bo", 2)):
+            detail = view(b, learner)["paper"]
+            sign = detail["grades"][-1]
+            body = {"receipt": detail["receipt"]["id"], "slot": slot, "point": 1,
+                    "reason": "申请复核本人的争议点", "membership": 1}
+            path = "grades/" + sign["id"]
+            appeal = b.post(learner, path + "/appeals", body)
+            pending[slot] = (path, appeal["resource_id"])
+        queue = view(b, "moderator")
+        assert "secret-" not in repr(queue)
+        assert {(p["slot"], p["point"]) for p in queue["points"]} == {(1, 1), (2, 1)}
+        assert len(queue["learners"]) == 2
+        for row in queue["learners"]:
+            slot = row["pending"]["slot"]
+            assert row["pending"]["id"] == pending[slot][1]
+            assert [a["value"] for a in row["answers"]] == [{1: "first-A", 2: "second-B"}[slot]]
+            for sign in row["grades"]:
+                assert [(p["slot"], p["point"]) for p in sign["points"]] == [(slot, 1)]
+        first = next(r for r in queue["learners"] if r["pending"]["slot"] == 1)
+        change = grade_body(queue, first, [mark(1, 1, 1, "overlap")], 1)
+        b.post("moderator", pending[1][0] + "/revisions", dict(change, appeal=pending[2][1]), code=409)
+        b.post("moderator", pending[1][0] + "/revisions", dict(change, appeal=pending[1][1]))
+        left = view(b, "moderator")
+        assert "first-A" not in repr(left) and "secret-" not in repr(left)
+        assert [r["pending"]["id"] for r in left["learners"]] == [pending[2][1]]
+        assert [q["slot"] for q in left["questions"]] == [2]

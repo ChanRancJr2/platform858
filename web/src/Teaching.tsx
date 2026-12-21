@@ -1,7 +1,7 @@
 import {useEffect,useState} from "react";
 import {useService,type Send} from "./useService";
 import {labels,roles,values,hasText,type Board,type Staff,type Learner} from "./teachingTypes";
-import {ManageExam,MyExam} from "./TeachingExam";
+import {ManageExam,MyExam,type AnswerDraft} from "./TeachingExam";
 import {Exercises} from "./TeachingPractice";
 import {Study,Coach,Sources} from "./TeachingStudy";
 import "./workflow.css";
@@ -24,7 +24,7 @@ const opt={
 function Tabs({titles,index,set}:{titles:string[];index:number;set:(v:number)=>void}){
   return <div className="tc-tabs tc-menu">{titles.map((t,i)=><button key={i} aria-pressed={index===i} onClick={()=>set(i)}>{t}</button>)}</div>;
 }
-function StudentDesk({data:d,send,refresh}:{data:Learner;send:Send;refresh:()=>void}){
+function StudentDesk({data:d,send,refresh,draft}:{data:Learner;send:Send;refresh:()=>void;draft:AnswerDraft}){
   const [index,set]=useState(0);
   const at=d.phase==="upcoming"?d.paper?.start:d.phase==="exam"?d.paper?.due:d.phase==="holding"?d.paper?.release:null;
   useEffect(()=>{
@@ -37,9 +37,9 @@ function StudentDesk({data:d,send,refresh}:{data:Learner;send:Send;refresh:()=>v
   if(!d.member)return <section className="wf-panel">
     <h2>当前已离班</h2><p>{d.notice?"有历史答复已更正。请在恢复资格后查看。":"原班学习内容已关闭。"}</p>
   </section>;
-  if(!d.study)return <MyExam data={d} send={send}/>;
+  if(!d.study)return <MyExam data={d} send={send} draft={draft}/>;
   return <><Tabs titles={["讲义与答疑","考试与成绩","复练本"]} index={index} set={set}/>
-    {index===0?<Study data={d} send={send}/>:index===1?<MyExam data={d} send={send}/>:<Exercises data={d} send={send}/>}
+    {index===0?<Study data={d} send={send}/>:index===1?<MyExam data={d} send={send} draft={draft}/>:<Exercises data={d} send={send}/>}
   </>;
 }
 function StaffDesk({role,data,send}:{role:string;data:Staff;send:Send}){
@@ -64,8 +64,22 @@ function StaffDesk({role,data,send}:{role:string;data:Staff;send:Send}){
   </>;
 }
 export function Teaching(){
-  const {data:d,notice,busy,send,pending,refresh}=useService<Board>("teaching",labels,opt);
+  const [saved,save]=useState<{scope:string;answers:Record<string,string>}>();
+  const {data:d,notice,busy,send,pending,refresh}=useService<Board>("teaching",labels,{...opt,onDenied:()=>save(undefined)});
   const active=d?.role==="learner"&&d.data.member?d.data:null;
+  const paper=active?.paper;
+  // Retain only in this component, hidden until the same session and live assignment are revalidated.
+  const scope=d&&active?.phase==="exam"&&paper?.questions&&!paper.receipt?
+    JSON.stringify([d.csrf,active.class_id,active.thread,active.membership,active.exam_revision,paper.id,paper.version]):"";
+  useEffect(()=>{
+    if(d&&saved&&saved.scope!==scope)save(undefined);
+  },[d,scope,saved]);
+  const draft:AnswerDraft={
+    answers:saved?.scope===scope?saved.answers:{},
+    update(name,value){
+      if(scope)save(prev=>({scope,answers:{...(prev?.scope===scope?prev.answers:{}),[name]:value}}));
+    }
+  };
   return <div className="wf tc">
     <header><div className="wf-wrap"><b>858 <span>教学工作区</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
@@ -78,7 +92,7 @@ export function Teaching(){
       </div></div>
       <div role="status">{notice}</div>
       <fieldset disabled={busy||pending}>
-        {d?.role==="learner"?<StudentDesk data={d.data} send={send} refresh={refresh} key={d.data.membership}/>:
+        {d?.role==="learner"?<StudentDesk data={d.data} send={send} refresh={refresh} draft={draft} key={d.data.membership}/>:
           d?<StaffDesk role={d.role} data={d.data} send={send}/>:null}
       </fieldset>
     </main>

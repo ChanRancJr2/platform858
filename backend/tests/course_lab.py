@@ -165,11 +165,14 @@ def export(codec, title, clean, voice, shots):
         rule = f"drawtext=font='Microsoft YaHei':textfile={filename}:expansion=none:fontsize={size}:fontcolor={color}:x=(w-tw)/2:y={pos}"
         return rule + (f":enable='{when}'" if when else "")
 
+    quiz = title == "DY-A"
+    pause = title == "BL-A"
+    header = "*".join(f"(lt(t,{t - 2})+gte(t,{t}))" for t in (7, 12, 19)) if pause else None
     layers = [
         f"scale={width}:-2",
         f"pad={w}:{h}:(ow-iw)/2:{y}:color=0x071928",
-        draw("heading", heading, 38, 182 if vertical else 22),
-        draw("prompt", prompt, 27, 1100 if vertical else 666, "0x67E6C3"),
+        draw("heading", heading, 38, 182 if vertical else 22, when=header),
+        draw("prompt", prompt, 27, 1100 if vertical else 666, "0x67E6C3", "gte(t,2)" if quiz else None),
     ]
     if vertical:
         layers += [draw("label", "858    /    信号与系统     ·     合成演示", 24, 95, "0x83B5C5")]
@@ -181,23 +184,25 @@ def export(codec, title, clean, voice, shots):
                     28,
                     846,
                     "0xFFCA83",
-                    f"gte(t,{shot['start']})*lt(t,{shot['end']})",
+                    f"gte(t,{max(2 if quiz else 0, shot['start'])})*lt(t,{shot['end']})",
                 )
             ]
-    if title == "DY-A":
+    if quiz:
+        # Hide the solution in the slide, numbered caption and call to action until the reveal.
         layers += [
-            "drawbox=x=300:y=481:w=420:h=230:c=0xf6f8f4:t=fill:enable='lt(t,2)'",
-            draw("quiz", "宽 2 和 2  /  你会怎么画？", 34, 284, "white", "lt(t,2)"),
+            "drawbox=x=0:y=360:w=720:h=440:c=0x071928:t=fill:enable='lt(t,2)'",
+            "drawbox=x=148:y=495:w=424:h=54:c=0x67E6C3:t=fill:enable='lt(t,2)'",
+            "drawbox=x=148:y=585:w=424:h=54:c=0xFFCA83:t=fill:enable='lt(t,2)'",
+            draw("quiz", "宽 2 和 2  /  你会怎么画？", 34, 680, "white", "lt(t,2)"),
         ]
     if title == "DY-B-r1":
         layers += ["drawbox=x=22:y=508:w=273:h=55:c=0x10283e:t=fill"]
-    if title == "BL-A":
+    if pause:
         for i, (t, question) in enumerate(
             [(7, "①   向右一格，还剩多长？"), (12, "②   改成宽 1、3 呢？"), (19, "③   移到中间呢？")]
         ):
             layers += [
-                draw(str(i), "暂停   " + question, 29, 328, "white", f"gte(t,{t - 2})*lt(t,{t})")
-                + ":box=1:boxcolor=0x063F46:boxborderw=15"
+                draw(str(i), "暂停   " + question, 32, 22, "0xFFCA83", f"gte(t,{t - 2})*lt(t,{t})")
             ]
     if cues:
         parse_vtt(title, "subtitle", vtt(cues))
@@ -270,33 +275,74 @@ def recipe(name, source):
     return sha256("|".join(parts).encode()).hexdigest()
 
 
+def inventory(name):
+    """Exact local outputs for the fixed source, including silent counterexample assets."""
+    files = {name + end for end in ("-clean.mp4", "-picture.mp4", ".m4a", ".vtt", ".log")}
+    files.update(f"{name}-{second}.png" for second, _ in LESSONS[name][1])
+    for title, (course, edits, _, _) in CUTS.items():
+        if course != name:
+            continue
+        files.update(title + ext for ext in (".mp4", ".vtt", "-heading.txt", "-prompt.txt"))
+        times = {3}
+        t = 0
+        for a, b in edits:
+            times.add(t)
+            t += b - a
+        files.update(f"{title}-{point}.png" for point in times)
+        if title.startswith("DY"):
+            files.add(title + "-label.txt")
+            files.update(f"{title}-{i}.txt" for i in range(len(edits)))
+        if title == "DY-A":
+            files.add(title + "-quiz.txt")
+        if title == "BL-A":
+            files.update(f"{title}-{i}.txt" for i in range(3))
+    return files
+
+
+def _summary_digest(data):
+    # Accidental corruption detection only. Never trust an externally supplied checkpoint.
+    return sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def checkpoint(folder, name, source, report):
     cuts = {k: v for k, v in report["cuts"].items() if v["source"] == name}
     outputs = {
         p.name: digest(p) for p in folder.iterdir() if p.is_file() and p.name.startswith((name, *cuts))
     }
+    if set(outputs) != inventory(name):
+        raise ValueError("incomplete or mixed checkpoint")
     data = dict(recipe=recipe(name, source), outputs=outputs, cuts=cuts, stats=report["assets"][name])
+    data["checksum"] = _summary_digest(data)
     with (folder / (name + "-complete.json")).open("x", encoding="utf8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def restore(folder, prior, name, source, report):
     # Explicit reuse of a completed, local synthetic fixture only. No mutable business artifacts.
-    data = json.loads((prior / (name + "-complete.json")).read_text("utf8"))
+    manifest = prior / (name + "-complete.json")
+    if prior.is_symlink() or prior.is_junction() or manifest.is_symlink():
+        raise ValueError("unexpected checkpoint path")
+    data = json.loads(manifest.read_text("utf8"))
+    if data.pop("checksum", None) != _summary_digest(data):
+        raise ValueError("changed checkpoint metadata")
     if recipe(name, source) != data["recipe"] or set(data["cuts"]) != {
         k for k, v in CUTS.items() if v[0] == name
     }:
         raise ValueError("input or recipe changed")
     outputs = data["outputs"]
-    required = {name + "-clean.mp4", name + ".vtt", *(k + ".mp4" for k in data["cuts"])}
-    if not required.issubset(outputs):
-        raise ValueError("incomplete checkpoint")
+    if set(outputs) != inventory(name):
+        raise ValueError("incomplete or mixed checkpoint")
+    for key, cut in data["cuts"].items():
+        if cut["source"] != name or cut["duration"] != sum(b - a for a, b in CUTS[key][1]):
+            raise ValueError("changed storyboard")
     for file, expected in outputs.items():
         if not re.fullmatch(r"[A-Za-z0-9-]+[.](mp4|m4a|log|png|txt|vtt)", file):
             raise ValueError("unexpected output")
         original = prior / file
-        if original.is_symlink() or digest(original) != expected:
+        if original.is_symlink() or not original.is_file() or digest(original) != expected:
             raise ValueError("changed checkpoint")
+    for file, expected in outputs.items():
+        original = prior / file
         with original.open("rb") as src, (folder / file).open("xb") as dst:
             shutil.copyfileobj(src, dst)
         if digest(folder / file) != expected:

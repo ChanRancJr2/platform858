@@ -319,3 +319,26 @@ def test_paired_ui(quality, channel):
         assert view["pair"]["reviewed"] == 16 and view["pair"]["verdict"] == "retain"
         assert all(r["opinion"]["elapsed"] is None for r in view["pair"]["items"])
         assert not view["gate"]["paused"] and view["gate"]["epoch"] == 3
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+def test_tradeoff_cannot_override_a_single_retain(quality):
+    desk, tokens, _ = quality
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        run(b)
+        state = board(b, "director")
+        example = state["tradeoff"]
+        assert example["group"] == "EVAL-UX-01" and example["video"] == [20, 26]
+        assert [sum(parts) for parts in zip(example["text"], example["video"], strict=True)] == [50, 44]
+        cost = "独立算例总返工少六分钟，视频多六分钟，本轮没有真实人工计时"
+        for row in state["pair"]["items"]:
+            request = opinion(row["name"])
+            if row["name"] == "H02":
+                request.update(outcome="retain", stage="source", next="保留基线并复查音频缺口")
+            change_result = change(b, "review", state, **request)
+            state["pair"]["revision"] = change_result["revision"]
+        change(b, "decision", state, 409, verdict="adopt", tradeoff=cost)
+        change(b, "decision", state, verdict="retain", tradeoff=cost)
+        pair = board(b, "director")["pair"]
+        assert pair["verdict"] == "retain" and pair["reviewed"] == 16
+        assert [r["name"] for r in pair["items"] if r["opinion"]["outcome"] == "retain"] == ["H02"]

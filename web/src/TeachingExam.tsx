@@ -14,7 +14,8 @@ function Grades({grades,pending}:{grades:Grade[];pending?:Claim}){
   </div>;
 }
 
-function Submit({data,paper:p,send}:{data:Learner;paper:Paper;send:Send}){
+export type AnswerDraft={answers:Record<string,string>;update:(name:string,value:string)=>void};
+function Submit({data,paper:p,send,draft}:{data:Learner;paper:Paper;send:Send;draft:AnswerDraft}){
   return <form autoComplete="off" onSubmit={e=>{
     const f=values(e);
     send("exam-attempts/"+p.id+"/submissions",{membership:data.membership,version:p.version,
@@ -23,15 +24,16 @@ function Submit({data,paper:p,send}:{data:Learner;paper:Paper;send:Send}){
     {p.questions?.map(q=><article key={q.slot} className="tc-record">
       <h3>第 {q.slot} 题</h3><p>{q.prompt}</p>
       <div className="tc-two">{p.points?.filter(v=>v.slot===q.slot).map(v=><label key={keyOf(v)}>
-        {v.label} · {v.max} 分<input name={keyOf(v)} maxLength={180} required/>
+        {v.label} · {v.max} 分<input name={keyOf(v)} maxLength={180} required
+          value={draft.answers[keyOf(v)]??""} onChange={e=>draft.update(keyOf(v),e.currentTarget.value)}/>
       </label>)}</div>
     </article>)}
-    <p>每人只收一份答卷。响应中断时先查回执。</p>
+    <p>未交答案仅暂存于当前页面。重新加载或关闭页面会丢失草稿。每人只收一份答卷，响应中断时先查回执。</p>
     <button className="wf-primary">确认交卷</button>
   </form>;
 }
 
-export function MyExam({data,send}:{data:Learner;send:Send}){
+export function MyExam({data,send,draft}:{data:Learner;send:Send;draft:AnswerDraft}){
   const p=data.paper;
   if(!p)return <section className="wf-panel"><h2>考试与成绩</h2><p>当前没有已安排的考试。</p></section>;
   const grade=p.grades?.at(-1);
@@ -40,7 +42,7 @@ export function MyExam({data,send}:{data:Learner;send:Send}){
     <p>开考 {date(p.start)}　收卷 {date(p.due)}　计划解除 {date(p.release)}</p>
     {!data.study&&<p className="wf-warn">考试限制生效。答疑、讲义与复练已关闭，交卷后仍需等待解除。</p>}
     {p.receipt?<div className="tc-inset"><h3>答卷已收妥</h3><p>{date(p.receipt.at)}</p><p>回执号 {p.receipt.receipt}</p></div>:
-      p.questions?<Submit data={data} paper={p} send={send}/>:<p>{data.phase==="upcoming"?"开考后展示题目。":"未查到交卷记录，已停止收卷。"}</p>}
+      p.questions?<Submit data={data} paper={p} send={send} draft={draft}/>:<p>{data.phase==="upcoming"?"开考后展示题目。":"未查到交卷记录，已停止收卷。"}</p>}
     {p.grades?.length?<Grades grades={p.grades} pending={p.pending}/>:null}
     {p.receipt&&data.study&&!grade&&<p>等待教师签分。</p>}
     {grade&&!p.pending&&<form onSubmit={e=>{

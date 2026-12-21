@@ -446,3 +446,178 @@ def test_external_expiry_and_rollback(production, withdraw):
         assert b.get("editor", "operations/current", key).status_code == 404
         b.post("editor", target + "returns", package, code=409)
     print("AC08 invalid payload redaction, stale draft rollback, edit revoked, obsolete package blocked")
+
+def _next_progress(lines, expected):
+    import json
+
+    frame = {}
+    for line in lines:
+        if line.startswith(":"):
+            continue
+        if not line and frame:
+            break
+        if line:
+            key, value = line.split(": ", 1)
+            frame[key] = value
+    assert frame["event"] == expected
+    data = json.loads(frame["data"])
+    if expected == "access.lost":
+        assert not data and "id" not in frame
+    else:
+        assert set(data) == {"task_id", "revision", "cursor"}
+        assert frame["id"] == data["cursor"]
+    return data
+
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+def test_progress_hints_recheck_and_do_not_replay(production):
+    desk, tokens, d = production
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        source = item(b, "V-02")
+        task = source["id"]
+        uri = f"tasks/{task}/"
+        headers = {"cookie": COOKIE + "=" + tokens["editor"]}
+        assert b.get("reviewer", uri + "progress").status_code == 404
+        assert client.get(BASE + uri + "progress").status_code == 401
+        initial = b.get("editor", uri + "progress")
+        assert initial.status_code == 200
+        assert initial.json()["cursor"] == source["progress"]
+        with client.stream("GET", BASE + uri + "events", headers=headers) as stream:
+            assert stream.status_code == 200 and "text/event-stream" in stream.headers["content-type"]
+            assert "no-store" in stream.headers["cache-control"]
+            lines = stream.iter_lines()
+            received = _next_progress(lines, "task.ready")
+            assert received == initial.json()
+            assert desk.engine.pool.checkedout() == 0
+            b.post("editor", "studio/" + uri + "retry", {"expected_revision": source["revision"]})
+            updated = _next_progress(lines, "task.changed")
+            assert updated["revision"] == source["revision"] + 1
+            assert updated == b.get("editor", uri + "progress").json()
+        latest = item(b, "V-02")
+        assert latest["tries"] == 2
+        b.post("editor", "studio/" + uri + "checks",
+               {"attempt": latest["attempt"], "expected_revision": latest["revision"]})
+        # Disconnect across a change. Never replay an old payload based on this header.
+        stale = dict(headers, **{"Last-Event-ID": received["cursor"]})
+        with client.stream("GET", BASE + uri + "events", headers=stale) as stream:
+            lines = stream.iter_lines()
+            current = _next_progress(lines, "task.ready")
+            assert current["revision"] > updated["revision"]
+            assert item(b, "V-02")["tries"] == 2
+            with desk.engine.begin() as c:
+                job = desk.studio.tracks["V-02"].job.task
+                c.execute(text("INSERT INTO p032_v1.grant_revocation VALUES(:grant,:proof,now())"),
+                          {"grant": job.grant, "proof": d["permission"]})
+            _next_progress(lines, "access.lost")
+            assert list(lines) == []
+        assert client.get(BASE + uri + "events", headers=stale).status_code == 404
+        assert b.get("editor", uri + "progress").status_code == 404
+        assert [t["name"] for t in listing(b)["tracks"]] == ["V-01"]
+
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+def test_work_progress_detects_same_revision_and_stops_on_withdrawal(production):
+    desk, tokens, d = production
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        release(b, "V-01")
+        brief(b, "DY-B")
+        path, work = draft(b, "DY-B")
+        url = "tasks/" + work["work"] + "/"
+        headers = {"cookie": COOKIE + "=" + tokens["editor"]}
+        assert b.get("reviewer", url + "progress").status_code == 404
+        with client.stream("GET", BASE + url + "events", headers=headers) as stream:
+            assert stream.status_code == 200
+            lines = stream.iter_lines()
+            earlier = _next_progress(lines, "task.ready")
+            assert earlier["cursor"] == work["progress"]
+            b.post("editor", path + "suggestions", edit_payload(work))
+            later = _next_progress(lines, "task.changed")
+            assert later["revision"] == earlier["revision"] and earlier["cursor"] != later["cursor"]
+            assert b.read(slot="DY-B")["progress"] == later["cursor"]
+            with desk.engine.begin() as c:
+                local(c)
+                p = desk.slots["DY-B"].packet
+                decide(c, p.scope, expected=1, allow=False, person=d["person"],
+                       reason=proof(c, d, "permit_reason", p.target.scope),
+                       scan=proof(c, d, "suspension_scan", p.target.scope))
+            _next_progress(lines, "access.lost")
+            assert list(lines) == []
+        assert b.get("editor", url + "progress").status_code == 404
+        assert "progress" not in b.read(slot="DY-B")
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+@pytest.mark.parametrize("channel", ["chrome", "msedge"])
+def test_progress_ui(production, channel, tmp_path, monkeypatch):
+    import time
+
+    desk, tokens, d = production
+    signal = tmp_path / "observer-ready"
+    monkeypatch.setenv("LAB_SIGNAL", str(signal))
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        release(b, "V-01")
+        brief(b, "DY-B")
+        draft(b, "DY-B")
+        with ThreadPoolExecutor(1) as pool:
+            run = pool.submit(scenario, client, tokens, channel, "progress", ["editor"])
+            def wait_for(file):
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline and not file.exists() and not run.done():
+                    time.sleep(0.1)
+                if run.done():
+                    run.result()
+                assert file.is_file()
+
+            wait_for(signal.with_suffix(".work"))
+            with desk.engine.begin() as c:
+                local(c)
+                p = desk.slots["DY-B"].packet
+                decide(c, p.scope, expected=1, allow=False, person=d["person"],
+                       reason=proof(c, d, "permit_reason", p.target.scope),
+                       scan=proof(c, d, "suspension_scan", p.target.scope))
+            wait_for(signal)
+            with desk.engine.begin() as c:
+                job = desk.studio.tracks["V-02"].job.task
+                c.execute(text("INSERT INTO p032_v1.grant_revocation VALUES(:grant,:proof,now())"),
+                          {"grant": job.grant, "proof": d["permission"]})
+            run.result()
+        assert [t["name"] for t in listing(b)["tracks"]] == ["V-01"]
+
+
+@pytest.mark.parametrize("setup", ["batch"], indirect=True)
+@pytest.mark.parametrize("mode", ["progress", "events"])
+def test_lost_grant_between_checks_stops_without_server_error(production, monkeypatch, mode):
+    """Even a revoker that fails to serialize on the parent grant cannot trigger a 500."""
+    desk, tokens, d = production
+    with serve(desk=desk) as client:
+        b = Browser(client, tokens)
+        task = item(b, "V-02")["id"]
+        path = f"tasks/{task}/{mode}"
+        real = studio.source_allowed
+        calls = []
+
+        def interrupt(c, room, actor, source, account):
+            authorized = real(c, room, actor, source, account)
+            calls.append(authorized)
+            if len(calls) == (1 if mode == "progress" else 2):
+                # A legacy writer appends between the first gate and the fresh snapshot.
+                with desk.engine.begin() as other:
+                    other.execute(text("SET LOCAL lock_timeout='1s'"))
+                    other.execute(text("INSERT INTO p032_v1.grant_revocation VALUES(:id,:ref,now())"),
+                                  {"id": source.job.task.grant, "ref": d["permission"]})
+            return authorized
+
+        with monkeypatch.context() as gate:
+            gate.setattr(studio, "source_allowed", interrupt)
+            if mode == "progress":
+                assert b.get("editor", path).status_code == 404
+                assert calls == [True]
+            else:
+                with client.stream("GET", BASE + path, headers={"cookie": COOKIE + "=" + tokens["editor"]}) as stream:
+                    assert stream.status_code == 200
+                    assert list(stream.iter_lines()) == ["event: access.lost", "data: {}", ""]
+                assert calls == [True, True]
+        assert b.get("editor", path).status_code == 404
+        assert [row["name"] for row in listing(b)["tracks"]] == ["V-01"]

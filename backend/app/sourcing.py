@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 
 from . import desk
-from .materials import Permit, Scope, current, decide
+from .materials import Permit, Scope, current, decide, recheck_locked
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,33 @@ class Packet:
         return replace(self.scope, purpose="processing", audience=self.processing_audience)
 
 
+def _page(row, version):
+    anchor = {"id": str(row.id), "page": row.page_no, "region": str(row.region_ref)}
+    if row.region_kind == "region":
+        return anchor
+    body = row.body
+    desk.require(
+        isinstance(body, dict)
+        and row.digest == desk.fingerprint(body)
+        and body.get("version") == str(version)
+        and body.get("page") == row.page_no
+    )
+    if row.region_kind == "lesson":
+        # Teaching permits a whole-page reference, never its text under the marketing grant.
+        desk.require(row.object_id == version)
+        return anchor
+    desk.require(
+        row.region_kind == "source_region"
+        and row.object_id == row.id
+        and body.get("part") in ("formula", "figure")
+    )
+    box = body.get("box")
+    desk.require(isinstance(box, list) and len(box) == 4 and all(type(v) is int for v in box))
+    x, y, width, height = box
+    desk.require(0 <= x < x + width <= 600 and 0 <= y < y + height <= 420)
+    return dict(anchor, part=body["part"], box=box)
+
+
 def packet_body(c, p):
     args = {"scope": p.target.scope, "org": p.scope.org, "v": p.scope.version, "audience": p.scope.audience}
     asset = c.execute(
@@ -50,13 +77,16 @@ def packet_body(c, p):
     desk.require(asset and asset.digest == p.digest and p.scope.purpose == "admissions" and p.offset_ms >= 0)
     locations = []
     for row in c.execute(
-        text("""SELECT id,kind,page_no,region_ref,track_no,start_ms,end_ms FROM location
-                           WHERE asset_version_id=:v ORDER BY loc_no"""),
+        text("""SELECT l.id,l.kind,l.page_no,l.region_ref,l.track_no,l.start_ms,l.end_ms,
+            v.kind AS region_kind,v.object_id,v.digest,d.body
+            FROM location l LEFT JOIN version_ref v ON v.id=l.region_ref AND v.org_id=:org
+            LEFT JOIN desk_document d ON d.version_id=v.id
+            WHERE l.asset_version_id=:v ORDER BY l.loc_no"""),
         args,
     ):
         if row.kind == "page":
             desk.require(asset.page_count and row.page_no <= asset.page_count)
-            locations.append({"id": str(row.id), "page": row.page_no, "region": str(row.region_ref)})
+            locations.append(_page(row, p.scope.version))
         else:
             desk.require(asset.duration_ms and row.end_ms <= asset.duration_ms)
             locations.append(
@@ -98,23 +128,35 @@ def votes(c, p):
     }
 
 
-def active(c, p, *, body=None, decisions=None):
+@dataclass(frozen=True)
+class Approved:
+    """Read-only inputs for the current transaction, never an authorization for another request."""
+
+    body: dict
+    binding: str
+    signatures: dict[str, str]
+
+
+def approved(c, p, *, body=None, decisions=None) -> Approved | None:
     if not p.public_basis or p.flags or current(c, p.scope) != p.target:
-        return False
+        return None
     rows = votes(c, p) if decisions is None else decisions
     if set(rows) != {"file", "facts"} or rows["facts"].signer == rows["file"].signer:
-        return False
+        return None
     canonical = packet_body(c, p) if body is None else body
-    return all(
-        v.accepted and v.body == canonical and v.digest == desk.fingerprint(canonical) for v in rows.values()
-    ) and bool(
-        c.scalar(
-            text(
-                """SELECT 1 FROM permit_decision WHERE scope_id=:scope AND rev=:rev AND person_id=:signer"""
-            ),
-            {"scope": p.target.scope, "rev": p.target.rev, "signer": rows["file"].signer},
-        )
-    )
+    binding = desk.fingerprint(canonical)
+    if not all(v.accepted and v.body == canonical and v.digest == binding for v in rows.values()):
+        return None
+    if not c.scalar(
+        text("SELECT 1 FROM permit_decision WHERE scope_id=:scope AND rev=:rev AND person_id=:signer"),
+        {"scope": p.target.scope, "rev": p.target.rev, "signer": rows["file"].signer},
+    ):
+        return None
+    return Approved(canonical, binding, {lane: str(v.id) for lane, v in rows.items()})
+
+
+def active(c, p, *, body=None, decisions=None):
+    return approved(c, p, body=body, decisions=decisions) is not None
 
 
 def cards(c, room, actor):
@@ -144,8 +186,15 @@ def cards(c, room, actor):
             )
         if actor.role == "teacher":
             card.pop("basis")
-        items.append(card)
-    return sorted(items, key=lambda item: item["title"])
+        items.append((p, card))
+    locked = {p.processing for p, _ in items} | {p.target for p, card in items if card["active"]}
+    valid = recheck_locked(c, locked)
+    visible = []
+    for p, card in items:
+        if p.processing in valid:
+            card["active"] = card["active"] and p.target in valid
+            visible.append(card)
+    return sorted(visible, key=lambda item: item["title"])
 
 
 def vote(c, room, actor, p, lane, body):
@@ -217,22 +266,22 @@ def vote(c, room, actor, p, lane, body):
     return uid, seq, "accepted" if accepted else "returned"
 
 
-def source_for(c, slot, row):
+def source_for(c, slot, row, *, checked=None):
     p = slot.packet
-    data = packet_body(c, p)
+    data = checked.body if checked else packet_body(c, p)
     permitted = {str(i) for value in slot.releases.values() for i in value.locations}
     locs = [loc for loc in data["locations"] if loc["id"] in permitted]
     desk.require(permitted and len(locs) == len(permitted))
     selector = {"version": data["version"], "title": p.title, "topic_allowed": p.topic_allowed}
     if row["state"] in ("needs_input", "new"):
         return selector
-    signatures = votes(c, p)
+    signatures = checked.signatures if checked else {lane: str(v.id) for lane, v in votes(c, p).items()}
     return {
         **selector,
         "locations": locs,
         "fact": data["fact"],
         "revision": p.target.rev,
-        "signatures": {lane: str(v.id) for lane, v in signatures.items()},
+        "signatures": signatures,
     }
 
 

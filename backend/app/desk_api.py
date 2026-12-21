@@ -10,17 +10,19 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
-from . import academy, rights, sourcing, studio, workbench
+from . import academy, editorial, progress, rights, sourcing, studio, workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
-from .materials import DecisionConflict, current
+from .materials import DecisionConflict, current, recheck_locked
 from .preview import mp4
+from .retrieval import Insufficient
 from .snapshots import COOKIE
 
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -231,6 +233,7 @@ def previous(c, desk, actor, account, key, digest=None):
         if row.action == "redirects":
             _, target = by_work(desk, row.resource_id)
             allow(target and target.work in actor.assigned and flow.visible(c, target))
+        allow(recheck_locked(c, {slot.permit}))
     else:
         allow(row.case_id == desk.intake.case and row.case_id in actor.assigned)
     if digest and digest != row.request_digest:
@@ -323,10 +326,42 @@ def router(desk: flow.Desk):
                 yield c, actor, csrf, account
                 # Account deadlines may have elapsed while waiting on business locks.
                 authorize_group(c, token, desk.org, desk.group, scope)
+        except Insufficient:
+            # A task may lose its delegation between the first check and a fresh read.
+            # Roll back the transaction and use the same opaque denial as at entry.
+            raise HTTPException(404, "not visible") from None
         except (InvalidRecord, IntegrityError, DecisionConflict):
             raise HTTPException(409, "state changed") from None
         except SQLAlchemyError:
             raise HTTPException(503, "check original receipt") from None
+
+    @api.get("/tasks/{task}/progress")
+    def task_progress(request: Request, task: UUID):
+        with session(request) as (c, actor, _, account):
+            allow(actor.role == "editor" and task in actor.assigned)
+            source = desk.studio.task(task) if desk.studio else None
+            if source:
+                allow(studio.source_allowed(c, desk, actor, source, account))
+                state = studio.source_state(c, desk, source)
+                allow(recheck_locked(c, {source.job.permit}))
+                return progress.mark(task, state.revision, state.status)
+            _, slot = by_work(desk, task)
+            allow(slot and slot.packet and flow.visible(c, slot))
+            row = flow.snapshot(c, desk, slot)
+            allow(row["state"] != "blocked" and row.get("draft"))
+            hint = editorial.activity(c, desk, slot, row)[0]
+            allow(recheck_locked(c, {slot.permit}))
+            return hint
+
+    @api.get("/tasks/{task}/events")
+    def task_events(request: Request, task: UUID):
+        # Reject unauthorised connections before headers. Recheck again before every hint.
+        task_progress(request, task)
+        return StreamingResponse(
+            progress.events(request, lambda: task_progress(request, task)),
+            media_type="text/event-stream",
+            headers={"X-Accel-Buffering": "no"},
+        )
 
     @api.get("/workbench")
     def home(request: Request):
@@ -417,7 +452,9 @@ def router(desk: flow.Desk):
             allow(row.get("draft") == draft and flow.visible(c, slot))
             release = slot.releases[row["content"]["release"]]
             allow(release.video and sha256(release.video).hexdigest() == release.digest)
-            return mp4(request, release.video)
+            video = mp4(request, release.video)
+            allow(recheck_locked(c, {slot.permit}))
+            return video
 
     @api.get("/works/{work}/suggestions/{suggestion}")
     def suggestion(request: Request, work: UUID, suggestion: UUID):
@@ -427,7 +464,7 @@ def router(desk: flow.Desk):
             row = flow.snapshot(c, desk, slot, lock=True)
             allow(row.get("draft") and flow.visible(c, slot))
             item = flow.editorial.offer(c, desk, slot, row)
-            allow(item and item["id"] == suggestion)
+            allow(item and item["id"] == suggestion and recheck_locked(c, {slot.permit}))
             return item
 
     @api.get("/operations/current")
@@ -472,6 +509,8 @@ def router(desk: flow.Desk):
                 else:
                     result = flow.receive(c, desk, actor, action, data)
                 item = record(c, desk, actor, k, digest, action, work, case, result, note)
+                if work:
+                    flow.require(recheck_locked(c, {slot.permit}))
             return dict(item, replayed=replayed, request_id=request.state.request_id)
 
     def service(request, key, subject, action, model, role, callback, *, finalize=None):
