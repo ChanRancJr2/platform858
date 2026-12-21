@@ -59,7 +59,12 @@ def content(c, desk, actor):
         signed += state in ("signed", "unknown", "confirmed")
         published += state == "confirmed"
         if actor.role == "editor":
-            action = {"brief": "prepare", "draft": "edit", "returned": "correct"}.get(state)
+            action = {
+                "needs_input": "supplement",
+                "brief": "prepare",
+                "draft": "edit",
+                "returned": "correct",
+            }.get(state)
             if state == "unknown":
                 messages.append({"label": label, "target": slot.work, "state": state})
         else:

@@ -232,9 +232,18 @@ def test_campaign_schema():
 
 
 def test_desk_schema():
-    _, stmts = render(command.upgrade, "head")
+    _, stmts = render(command.upgrade, "0009")
     check_dependencies(stmts, expected=219)
     down, _ = render(command.downgrade, "0009:0008")
     restore, _ = render(command.upgrade, "0008:0009", "restore=held")
     assert down.count("SET SCHEMA p07_desk_held") == 2
     assert restore.count("SET SCHEMA p032_v1") == 2
+
+
+def test_sourcing_schema():
+    _, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=232)
+    down, _ = render(command.downgrade, "0010:0009")
+    restore, _ = render(command.upgrade, "0009:0010", "restore=held")
+    assert down.count("SET SCHEMA p07_sourcing_held") == 4
+    assert restore.count("SET SCHEMA p032_v1") == 4

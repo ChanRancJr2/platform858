@@ -1,13 +1,16 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import "./workflow.css";
+import {Checks, FactSheet, Fields, SourceDesk, SourceMode, modes,
+  type Card, type Quality, type Source, type Suggestion} from "./Sourcing";
 
 const phases: Record<string,string> = {
+  manual:"候选中断，可人工续写",needs_input:"待补件",accepted:"核准已记录",cleared:"整版准用",suggested:"候选已准备",
   new:"待简报",brief:"待制作",draft:"草稿",review:"待审",signed:"已签认",returned:"已退修",
   unknown:"待查证",confirmed:"已确认交付",blocked:"素材受限",mismatch:"回执不匹配",
   enrolled:"已报名",attributed:"已归因",consulted:"已登记咨询",registered:"已登记凭据",
   accept:"已核款",reuse:"原凭据已核款",conflict:"凭据冲突待复核",
 };
-const roles: Record<string,string> = {editor:"内容编辑",reviewer:"运营审批",admissions:"招生顾问",cashier:"核款专员"};
+const roles: Record<string,string> = {teacher:"教研教师",manager:"资料管理员",editor:"内容编辑",reviewer:"运营审批",admissions:"招生顾问",cashier:"核款专员"};
 const channels:Record<string,string> = {XHS:"小红书",DY:"抖音",WX:"微信公众号",ZH:"知乎",BL:"哔哩哔哩"};
 const channelName=(w:Item)=>channels[w.label.split("-")[0]];
 const isVideo=(w:Item)=>/^(DY|BL)-/.test(w.label);
@@ -18,7 +21,8 @@ type Item = {
   label:string; work:string; revision:number; state:string; channel:string; draft:string|null;
   content?:Copy; initial?:Copy; own:boolean; complete:boolean;
   submission:string; approval:string; edition:string; delivery:string; simulated:string;
-  brief?:{audience:string; question:string; goal:string; stage:string};
+  brief?:{audience:string; question:string; goal:string; stage:string; mode?:string; action?:string; missing?:string[]; manual?:string};
+  brief_id?:string; source?:Source; assessment?:Quality; suggestion?:Suggestion;
   note?:string; history:{revision:number; state:string; note?:string; recorded_at:string}[];
   releases:Record<string,{label:string; complete:boolean; playable:boolean;aspect:string;charts:Chart[];subtitle?:string}>;
 };
@@ -26,7 +30,7 @@ type Intake = {
   case:string; published:boolean; consultation:string; enrolled:boolean; attributed:boolean;
   vouchers:{number:string; cents:number; paid:boolean; report:string; when:string}[]; people:number; net:number;
 };
-type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake};
+type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]};
 type Send = (path:string,body:object)=>void;
 const pendingKey = "858.workflow.pending";
 const api = "/api/v1/";
@@ -38,7 +42,14 @@ function input(form:HTMLFormElement){
 }
 
 function Brief({item,send}:{item:Item;send:Send}){
-  return <form onSubmit={e=>{e.preventDefault();send("briefs",{slot:item.label,expected_revision:0,...input(e.currentTarget)})}}>
+  function save(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const {include,...data}=input(e.currentTarget);
+    const chosen=item.source?{source:item.source.version,
+      attachments:data.mode==="attachments"?(include?[item.source.version]:[]):undefined}:{};
+    send("briefs",{slot:item.label,expected_revision:0,...data,...chosen});
+  }
+  return <form onSubmit={save}>
     <h3>营销简报</h3>
     <div className="wf-pair">
       <label>目标受众<input name="audience" maxLength={180} required defaultValue="858 信号与系统考生"/></label>
@@ -46,7 +57,23 @@ function Brief({item,send}:{item:Item;send:Send}){
     </div>
     <label>学习困惑<input name="question" maxLength={180} required defaultValue="矩形脉冲卷积什么时候出现平顶？"/></label>
     <label>行动目标<input name="goal" maxLength={180} required defaultValue="私信咨询卷积画图方法"/></label>
+    {item.source&&<SourceMode item={item.source}/>}
     <button className="wf-primary">建立简报</button>
+  </form>;
+}
+
+function Missing({item,send}:{item:Item;send:Send}){
+  function save(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const {manual,include}=input(e.currentTarget);
+    send("works/"+item.work+"/supplements",{manual,attachments:include?[item.source!.version]:[],
+      channel:item.channel,brief:item.brief_id,expected_revision:item.revision});
+  }
+  return <form onSubmit={save}>
+    <p className="wf-warn">待补件　{item.brief?.missing?.join("、")}。范围保持为本次附件。</p>
+    <label>人工提纲<textarea required rows={3} maxLength={180} name="manual" defaultValue={item.brief?.manual}/></label>
+    <label className="src-checkbox"><input type="checkbox" name="include"/>补入{item.source?.title}</label>
+    <button className="wf-primary">保存提纲与附件</button>
   </form>;
 }
 
@@ -60,7 +87,7 @@ function Editor({item,send}:{item:Item;send:Send}){
     const values=input(form);
     return Object.fromEntries(Object.entries(values).filter(([k,v])=>!item.content||base[k as keyof Copy]!==v));
   }
-  return <form onChange={e=>setDirty(Object.keys(patch(e.currentTarget)).length>0)}
+  return <><form onChange={e=>setDirty(Object.keys(patch(e.currentTarget)).length>0)}
       onSubmit={e=>{e.preventDefault();send(path+"drafts",{...current,patch:patch(e.currentTarget)})}}>
     <h3>{item.state==="returned"?"修订稿件":"编辑稿件"}</h3>
     <label>授权取材<select name="release" defaultValue={base.release}>
@@ -79,7 +106,10 @@ function Editor({item,send}:{item:Item;send:Send}){
       {item.state==="draft"&&<button type="button" disabled={dirty||subtitleChanged}
         onClick={()=>send(path+"submissions",current)}>提交审核</button>}
     </div>
-  </form>;
+  </form>
+  {item.source&&item.draft&&["draft","returned"].includes(item.state)&&
+    <Fields path={path} base={current} offer={item.suggestion} send={send} disabled={dirty}/>}
+  </>;
 }
 
 function Review({item,send}:{item:Item;send:Send}){
@@ -100,7 +130,7 @@ function Review({item,send}:{item:Item;send:Send}){
     </div>
     <div className="wf-actions">
       <button value="no">退回修改</button>
-      <button className="wf-primary" value="yes" disabled={!item.complete}>签认此版</button>
+      <button className="wf-primary" value="yes" disabled={!item.complete||!!item.assessment?.issues.length}>签认此版</button>
     </div>
   </form>;
   if(item.state==="signed")return <button className="wf-primary" onClick={()=>send(path+"deliveries",
@@ -135,7 +165,13 @@ function Work({item:w,role,send}:{item:Item;role:string;send:Send}){
     {w.state==="blocked"?<p>当前素材许可已变更，请重新核准取材范围。</p>:
     w.state==="new"?edit?<Brief item={w} send={send}/>:<p>等待编辑建立简报。</p>:<>
       {w.brief&&<div className="wf-brief"><b>{w.brief.question}</b>
-        <p>{w.brief.audience} · {w.brief.stage}　→　{w.brief.goal}</p></div>}
+        <p>{w.brief.audience} · {w.brief.stage}　→　{w.brief.goal}</p>
+        {w.brief.mode&&<p>{modes[w.brief.mode]}　·　{w.brief.action}</p>}
+        {w.brief.manual&&<p>人工提纲　{w.brief.manual}</p>}</div>}
+      {w.state==="needs_input"&&edit&&<Missing item={w} send={send}/>}
+      {w.source?.fact&&<details><summary>查阅核准事实 · {w.source.title}</summary>
+        <FactSheet item={w.source} locations={w.assessment?.locations}/></details>}
+      {w.assessment&&<Checks quality={w.assessment}/>}
       {w.note&&<p className={w.state==="returned"?"wf-warn":"wf-note"}>审定记录　{w.note}</p>}
       {release&&w.content&&<div className="wf-preview">
         {release.playable&&<video className={release.aspect==="16:9"?"wf-wide":""} key={w.draft} aria-label="当前稿视频" controls playsInline preload="metadata"
@@ -255,12 +291,13 @@ export function Workflow(){
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
       <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
-        <div className="wf-links">{desk&&!desk.intake&&<a href="/workbench-lab">统一工作台</a>}
+        <div className="wf-links">{desk&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
         <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button></div>
       </div>
       <div role="status">{notice}</div>
       {desk&&<fieldset disabled={busy||pending}>
-        {desk.intake?<Enrollment row={desk.intake} role={desk.role} send={send}/>:<div className="wf-layout">
+        {desk.sources?<SourceDesk items={desk.sources} role={desk.role} send={send}/>:
+          desk.intake?<Enrollment row={desk.intake} role={desk.role} send={send}/>:<div className="wf-layout">
           <nav aria-label="计划作品"><h3>计划作品</h3>
             <div className="wf-counts"><span>已签认 {signed} / {desk.items.length}</span>
               <span>已确认交付 {published} / {desk.items.length}</span>

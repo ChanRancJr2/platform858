@@ -11,7 +11,7 @@ type Snapshot = {
   overview:{total:number;signed:number;published:number}|null;
 };
 const titles:Record<string,string> = {editor:"内容编辑",video_editor:"视频编辑",reviewer:"运营审批"};
-const actions:Record<string,string> = {retry:"查看原任务",lookup:"查原结果",prepare:"制作稿件",
+const actions:Record<string,string> = {supplement:"补齐附件",retry:"查看原任务",lookup:"查原结果",prepare:"制作稿件",
   edit:"继续编辑",correct:"修订稿件",review:"审定稿件",deliver:"申请交付",check:"核对回执"};
 const states:Record<string,string> = {failed:"转写明确失败",unknown:"结果待查证",running:"转写处理中",
   succeeded:"转写已完成",queued:"等待转写",review:"已送审",returned:"退修",draft:"草稿",signed:"已签认",brief:"待制作"};

@@ -14,10 +14,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
-from . import workbench
+from . import sourcing, workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
+from .materials import DecisionConflict, current
 from .snapshots import COOKIE
 
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -38,11 +39,28 @@ class Brief(Strict):
     stage: Line
     question: Line
     goal: Line
+    mode: Literal["attachments", "independent", "topic"] | None = None
+    source: UUID | None = None
+    action: Line | None = None
+    attachments: list[UUID] | None = Field(default=None, max_length=20)
+
+
+class SourceVote(Strict):
+    expected_revision: Revision
+    packet: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    accepted: StrictBool
+    reason: Line
 
 
 class Version(Strict):
     expected_revision: Revision
     channel: Line
+
+
+class Supplement(Version):
+    brief: UUID
+    manual: Line
+    attachments: list[UUID] = Field(max_length=20)
 
 
 class Draft(Version):
@@ -58,6 +76,11 @@ class Draft(Version):
 
 class Submit(Version):
     draft: UUID
+
+
+class Adopt(Submit):
+    suggestion: UUID
+    fields: list[Literal["title", "copy", "action", "subtitle"]] = Field(min_length=1, max_length=4)
 
 
 class Edition(Version):
@@ -95,7 +118,10 @@ class Payment(Case):
 
 ROLES = {
     "briefs": "editor",
+    "supplements": "editor",
     "drafts": "editor",
+    "suggestions": "editor",
+    "adoptions": "editor",
     "submissions": "editor",
     "reviews": "reviewer",
     "deliveries": "reviewer",
@@ -129,7 +155,32 @@ def previous(c, desk, actor, key, digest=None):
         .one_or_none()
     )
     if row is None:
-        return None
+        if not desk.sources:
+            return None
+        service = (
+            c.execute(
+                text("""SELECT r.*,o.request_digest FROM operation o JOIN service_result r ON r.operation_id=o.id
+           WHERE o.org_id=:org AND o.person_id=:person AND o.key_digest=:key"""),
+                {"org": actor.org, "person": actor.person, "key": key},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if not service:
+            return None
+        allow(
+            service.plan_ref == desk.plan
+            and service.duty == actor.role
+            and service.subject_id in actor.assigned
+        )
+        if service.action in ("facts", "file"):
+            p = desk.sources.get(service.subject_id)
+            allow(p and p.scope.org == actor.org and current(c, p.internal()) == p.processing)
+        else:
+            allow(False)
+        if digest and digest != service.request_digest:
+            raise HTTPException(422, "key conflict")
+        return {k: service[k] for k in ("operation_id", "resource_id", "action", "revision", "state")}
     allow(row.plan_ref == desk.plan and ROLES.get(row.action) == actor.role)
     if row.work_id:
         _, slot = by_work(desk, row.work_id)
@@ -142,7 +193,7 @@ def previous(c, desk, actor, key, digest=None):
     return {k: row[k] for k in ("operation_id", "resource_id", "action", "revision", "state")}
 
 
-def record(c, desk, actor, key, digest, action, work, case, result, note):
+def record(c, desk, actor, key, digest, action, work, case, result, note, *, subject=None):
     resource, rev, state = result
     op = uuid4()
     receipt = actor.proof(c, "operation_receipt", op, flow.fingerprint([digest, str(resource), rev, state]))
@@ -154,7 +205,8 @@ def record(c, desk, actor, key, digest, action, work, case, result, note):
         "digest": digest,
         "receipt": receipt,
         "action": action,
-        "subject": work or case,
+        "subject": subject or work or case,
+        "duty": actor.role,
         "work": work,
         "case": case,
         "resource": resource,
@@ -169,11 +221,18 @@ def record(c, desk, actor, key, digest, action, work, case, result, note):
         (gen_random_uuid(),:person,:action,:subject,:receipt,clock_timestamp())"""),
         args,
     )
-    c.execute(
-        text("""INSERT INTO desk_result VALUES
-        (:op,:plan,:work,:case,:resource,:action,:rev,:state,:note,clock_timestamp())"""),
-        args,
-    )
+    if subject:
+        c.execute(
+            text("""INSERT INTO service_result VALUES
+           (:op,:plan,:subject,:duty,:action,:resource,:rev,:state,clock_timestamp())"""),
+            args,
+        )
+    else:
+        c.execute(
+            text("""INSERT INTO desk_result VALUES
+            (:op,:plan,:work,:case,:resource,:action,:rev,:state,:note,clock_timestamp())"""),
+            args,
+        )
     return {"operation_id": op, "resource_id": resource, "revision": rev, "state": state, "action": action}
 
 
@@ -219,7 +278,7 @@ def router(desk: flow.Desk):
                 yield c, actor, csrf, account
                 # Account deadlines may have elapsed while waiting on business locks.
                 authorize_group(c, token, desk.org, desk.group, scope)
-        except (InvalidRecord, IntegrityError):
+        except (InvalidRecord, IntegrityError, DecisionConflict):
             raise HTTPException(409, "state changed") from None
         except SQLAlchemyError:
             raise HTTPException(503, "check original receipt") from None
@@ -241,6 +300,13 @@ def router(desk: flow.Desk):
     @api.get("/works")
     def listing(request: Request):
         with session(request) as (c, actor, csrf, _):
+            if actor.role in ("teacher", "manager"):
+                return {
+                    "role": actor.role,
+                    "csrf": csrf,
+                    "items": [],
+                    "sources": sourcing.cards(c, desk, actor),
+                }
             if actor.role in ("admissions", "cashier"):
                 allow(desk.intake.case in actor.assigned)
                 return {
@@ -264,6 +330,17 @@ def router(desk: flow.Desk):
             return Response(
                 release.video, media_type="video/mp4", headers={"Cross-Origin-Resource-Policy": "same-origin"}
             )
+
+    @api.get("/works/{work}/suggestions/{suggestion}")
+    def suggestion(request: Request, work: UUID, suggestion: UUID):
+        with session(request) as (c, actor, _, _account):
+            _, slot = by_work(desk, work)
+            allow(slot and slot.packet and actor.role == "editor" and work in actor.assigned)
+            row = flow.snapshot(c, desk, slot, lock=True)
+            allow(row.get("draft") and flow.visible(c, slot))
+            item = flow.editorial.offer(c, desk, slot, row)
+            allow(item and item["id"] == suggestion)
+            return item
 
     @api.get("/operations/current")
     def lookup(request: Request, key: Key):
@@ -307,9 +384,45 @@ def router(desk: flow.Desk):
                 item = record(c, desk, actor, k, digest, action, work, case, result, note)
             return dict(item, replayed=replayed, request_id=request.state.request_id)
 
+    def service(request, key, subject, action, model, role, callback):
+        with session(request) as (c, actor, _, account):
+            allow(actor.role == role and subject in actor.assigned)
+            actor.check(c, role, subject)
+            k = flow.fingerprint(str(key))
+            digest = flow.fingerprint([action, str(subject), model.model_dump(mode="json")])
+            item = previous(c, desk, actor, k, digest)
+            replayed = item is not None
+            if not replayed:
+                result = callback(c, actor, model.model_dump(), account)
+                item = record(c, desk, actor, k, digest, action, None, None, result, None, subject=subject)
+            return dict(item, replayed=replayed, request_id=request.state.request_id)
+
+    @api.post("/sources/{version}/{lane}")
+    def source_review(
+        request: Request, key: Key, version: UUID, lane: Literal["facts", "file"], body: SourceVote
+    ):
+        def apply(c, actor, data, _account):
+            packet = desk.sources.get(version)
+            allow(packet)
+            return sourcing.vote(c, desk, actor, packet, lane, data)
+
+        return service(request, key, version, lane, body, "teacher" if lane == "facts" else "manager", apply)
+
+    @api.post("/works/{work}/supplements")
+    def supplement(request: Request, key: Key, work: UUID, body: Supplement):
+        return write(request, key, "supplements", body, work)
+
     @api.post("/briefs")
     def brief(request: Request, key: Key, body: Brief):
         return write(request, key, "briefs", body)
+
+    @api.post("/works/{work}/suggestions")
+    def suggest(request: Request, key: Key, work: UUID, body: Submit):
+        return write(request, key, "suggestions", body, work)
+
+    @api.post("/works/{work}/adoptions")
+    def adopt(request: Request, key: Key, work: UUID, body: Adopt):
+        return write(request, key, "adoptions", body, work)
 
     @api.post("/works/{work}/drafts")
     def draft(request: Request, key: Key, work: UUID, body: Draft):

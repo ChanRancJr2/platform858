@@ -1,5 +1,7 @@
 """Rehearsal workflow. Only the server can register slots, source releases and assignments."""
 
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -9,7 +11,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import campaign, course_jobs, enrollment
+from . import campaign, course_jobs, editorial, enrollment, sourcing
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
 from .media_review import convolution, parse_vtt
@@ -38,6 +40,7 @@ class Slot:
     releases: dict[str, Release]
     initial: dict[str, str]
     receipt_scenarios: tuple[str, ...] = ("match",)
+    packet: sourcing.Packet | None = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,17 @@ class Desk:
     intake: Intake
     origin: str = ""
     notices: tuple[MediaNotice, ...] = ()
+    sources: dict[UUID, sourcing.Packet] = field(default_factory=dict)
+
+    def __post_init__(self):
+        if self.sources:
+            for slot in self.slots.values():
+                if (
+                    not slot.packet
+                    or self.sources.get(slot.scope.version) != slot.packet
+                    or slot.scope.org != self.org
+                ):
+                    raise ValueError("incomplete source binding")
 
     def revision(self):
         try:
@@ -78,8 +92,16 @@ class Desk:
                 p032_v1.operation,p032_v1.work,p032_v1.delivery,p032_v1.ledger_entry,
                 p032_v1.identity_decision,p032_v1.permit_scope LIMIT 0""")
                 )
+                if self.sources:
+                    c.execute(
+                        text(
+                            "SELECT 1 FROM p032_v1.source_vote,p032_v1.service_result,p032_v1.editorial_suggestion,p032_v1.field_adoption LIMIT 0"
+                        )
+                    )
                 return c.scalar(
-                    text("SELECT version_num FROM public.platform858_revision WHERE version_num='0009'")
+                    text(
+                        "SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0009','0010')"
+                    )
                 )
         except SQLAlchemyError:
             return None
@@ -97,6 +119,12 @@ def require(condition):
 
 
 def visible(c, slot):
+    if slot.packet is not None:
+        return (
+            slot.scope == slot.packet.scope
+            and slot.permit == slot.packet.target
+            and sourcing.active(c, slot.packet)
+        )
     return current(c, slot.scope) == slot.permit
 
 
@@ -132,7 +160,7 @@ def snapshot(c, desk, slot, *, lock=False):
     row = (
         c.execute(
             text("""
-        SELECT w.revision,w.channel,b.body brief,d.id draft,d.maker_id,p.body content,sel.digest selection_digest,v.digest brief_digest,
+        SELECT w.revision,w.channel,w.brief_ref brief_id,b.body brief,d.id draft,d.maker_id,p.body content,sel.digest selection_digest,v.digest brief_digest,
             s.id submission,e.id edition,a.id approval,a.accepted,r.note,
             t.id delivery,f.id confirmed,rc.id simulated
         FROM work w JOIN version_ref v ON v.id=w.brief_ref AND v.org_id=:org
@@ -163,6 +191,10 @@ def snapshot(c, desk, slot, *, lock=False):
     )
     if not row:
         return {"state": "new", "revision": 0}
+    if bool(row.brief.get("binding")) != bool(slot.packet) or (
+        slot.packet and row.brief["binding"] != fingerprint(sourcing.packet_body(c, slot.packet))
+    ):
+        return {"state": "blocked", "revision": 0}
     if fingerprint(row.brief) != row.brief_digest or (
         row.draft
         and (
@@ -185,6 +217,8 @@ def snapshot(c, desk, slot, *, lock=False):
         if row.submission
         else "draft"
         if row.draft
+        else "needs_input"
+        if row.brief.get("missing")
         else "brief"
     )
     return {k: v for k, v in dict(row, state=state).items() if k not in ("selection_digest", "brief_digest")}
@@ -207,6 +241,14 @@ def catalog(c, desk, actor):
         if row["state"] == "blocked":
             items.append(dict(base, **row))
             continue
+        if slot.packet:
+            base["source"] = sourcing.source_for(c, slot, row)
+            if row["state"] in ("new", "needs_input"):
+                row.pop("maker_id", None)
+                items.append(dict(base, **row, history=[]))
+                continue
+            if row.get("draft"):
+                base.update(editorial.details(c, desk, slot, label, row, actor.role == "editor"))
         own = row.pop("maker_id", None) == actor.person
         if row.get("edition"):
             own = own or bool(
@@ -250,16 +292,17 @@ def catalog(c, desk, actor):
     return sorted(items, key=lambda v: list(desk.slots).index(v["label"]))
 
 
-def document(c, desk, work, kind, revision, body, digest=None):
+def document(c, desk, work, kind, revision, body, digest=None, *, module="01"):
     ref = uuid4()
     require(
         c.execute(
             text("""INSERT INTO version_ref
-        SELECT :ref,:org,'01',:kind,:work,:revision,source_group,gen_random_uuid(),:digest,clock_timestamp()
+        SELECT :ref,:org,:module,:kind,:work,:revision,source_group,gen_random_uuid(),:digest,clock_timestamp()
         FROM version_ref WHERE id=:plan AND org_id=:org"""),
             {
                 "org": desk.org,
                 "ref": ref,
+                "module": module,
                 "kind": kind,
                 "work": work,
                 "revision": revision,
@@ -440,13 +483,21 @@ def command(c, desk, actor, slot, label, action, body):
     if action == "briefs":
         require(rev == 0)
         channel, letter = label.split("-")
+        body = sourcing.boundary(c, slot, body)
         brief = document(c, desk, slot.work, "brief", 1, body)
         c.execute(
             text("INSERT INTO work VALUES(:work,:brief,:plan,:channel,:n,1)"),
             {"work": slot.work, "brief": brief, "plan": desk.plan, "channel": channel, "n": ord(letter) - 64},
         )
-        return brief, 1, "brief"
+        return brief, 1, "needs_input" if body.get("missing") else "brief"
     require(rev and row["channel"] == body.pop("channel"))
+    if action == "supplements":
+        return sourcing.supplement(c, desk, slot, row, body)
+    if action in ("suggestions", "adoptions"):
+        require(row.get("draft") and row["draft"] == body.pop("draft"))
+        if action == "suggestions":
+            return editorial.suggest(c, desk, actor, slot, label, row)
+        return editorial.adopt(c, desk, actor, slot, row, body)
     if action == "drafts":
         require(row["draft"] == body.pop("draft"))
         return save(c, desk, actor, slot, row, body["patch"])
@@ -459,6 +510,9 @@ def command(c, desk, actor, slot, label, action, body):
         require(row["state"] == "review")
         yes = body["accepted"]
         require(not yes or slot.releases[row["content"]["release"]].complete)
+        if yes and slot.packet:
+            c.execute(text("SELECT id FROM version_ref WHERE id=:id FOR NO KEY UPDATE"), {"id": desk.plan})
+            require(not editorial.assessment(c, desk, slot, label, row)["issues"])
         decision = campaign.review(c, reviewer, sid, yes, fingerprint([body["position"], body["reason"]]))
         return decision, rev, "signed" if yes else "returned"
     if action == "deliveries":
