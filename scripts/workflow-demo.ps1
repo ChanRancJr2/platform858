@@ -3,7 +3,8 @@
 param(
     [ValidateRange(1,15)][int]$Minutes = 10,
     [ValidatePattern('^p07-[a-z0-9-]+$')][string]$CourseRun,
-    [switch]$Smoke
+    [switch]$Smoke,
+    [ValidateSet('Marketing','Tutoring','Exam')][string]$Scene = 'Marketing'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -11,13 +12,14 @@ if ($env:DATABASE_URL -or $env:REDIS_URL -or $env:DOCKER_HOST -or
     (Get-ChildItem Env: | Where-Object Name -Like 'PG*')) {
     throw 'Unexpected external service configuration. Use a clean terminal.'
 }
-$variables = @('APP858_ENV','APP858_LAB','APP858_COURSE_RUN','APP858_DEMO_SECONDS','APP858_DEMO_SMOKE')
+$variables = @('APP858_DEMO_SCENE','APP858_ENV','APP858_LAB','APP858_COURSE_RUN','APP858_DEMO_SECONDS','APP858_DEMO_SMOKE')
 $previous = @{}
 foreach ($name in $variables) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 Push-Location -LiteralPath $root
 try {
+    $env:APP858_DEMO_SCENE = $Scene.ToLowerInvariant()
     $env:APP858_ENV = 'test'
     $env:APP858_LAB = 'disposable'
     $env:APP858_COURSE_RUN = $CourseRun
