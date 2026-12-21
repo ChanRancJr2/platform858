@@ -241,9 +241,18 @@ def test_desk_schema():
 
 
 def test_sourcing_schema():
-    _, stmts = render(command.upgrade, "head")
+    _, stmts = render(command.upgrade, "0010")
     check_dependencies(stmts, expected=232)
     down, _ = render(command.downgrade, "0010:0009")
     restore, _ = render(command.upgrade, "0009:0010", "restore=held")
     assert down.count("SET SCHEMA p07_sourcing_held") == 4
     assert restore.count("SET SCHEMA p032_v1") == 4
+
+
+def test_evaluation_schema():
+    _, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=253)
+    down, _ = render(command.downgrade, "0011:0010")
+    restore, _ = render(command.upgrade, "0010:0011", "restore=held")
+    assert down.count("SET SCHEMA p07_evaluation_held") == 5
+    assert restore.count("SET SCHEMA p032_v1") == 5

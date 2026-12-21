@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from hashlib import sha256
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, text
@@ -17,6 +18,9 @@ from . import studio as production
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
 from .media_review import convolution, parse_vtt
+
+if TYPE_CHECKING:
+    from . import evaluation as quality
 
 
 @dataclass(frozen=True)
@@ -76,8 +80,11 @@ class Desk:
     sources: dict[UUID, sourcing.Packet] = field(default_factory=dict)
     studio: production.Studio | None = None
     market: business.Market | None = None
+    evaluation: quality.Suite | None = None
 
     def __post_init__(self):
+        if self.evaluation and (not self.sources or not self.evaluation.members):
+            raise ValueError("incomplete evaluation scope")
         if self.market:
             m = self.market
             if (
@@ -126,9 +133,15 @@ class Desk:
                             "SELECT 1 FROM p032_v1.source_vote,p032_v1.service_result,p032_v1.editorial_suggestion,p032_v1.field_adoption LIMIT 0"
                         )
                     )
+                if self.evaluation:
+                    c.execute(
+                        text(
+                            "SELECT 1 FROM p032_v1.eval_run,p032_v1.eval_member,p032_v1.case_result,p032_v1.eval_review,p032_v1.eval_task LIMIT 0"
+                        )
+                    )
                 return c.scalar(
                     text(
-                        "SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0009','0010')"
+                        "SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0009','0010','0011')"
                     )
                 )
         except SQLAlchemyError:
@@ -425,6 +438,15 @@ def save(c, desk, actor, slot, row, data):
         == 1
     )
     c.execute(text("INSERT INTO draft_version VALUES(:draft,:work,:rev,:maker,:body,:selection)"), args)
+    if desk.evaluation and row.get("draft"):
+        # Editing an unrelated field must not strip provenance from an adopted field.
+        carry = [k for k, v in body.items() if old.get(k) == v]
+        c.execute(
+            text("""INSERT INTO field_adoption
+            SELECT work_id,suggestion_id,:next,field_key FROM field_adoption
+            WHERE work_id=:work AND draft_id=:previous AND field_key=ANY(CAST(:keys AS text[]))"""),
+            {"work": slot.work, "next": draft, "previous": row["draft"], "keys": carry},
+        )
     seal(c, actor, slot, slot.releases[body["release"]], draft=draft)
     return draft, rev, "draft"
 
@@ -550,6 +572,8 @@ def command(c, desk, actor, slot, label, action, body):
     if action == "drafts":
         require(row["draft"] == body.pop("draft"))
         return save(c, desk, actor, slot, row, body["patch"])
+    if action in ("submissions", "deliveries"):
+        require(not editorial.blocked_fields(c, desk, slot, row))
     if action == "submissions":
         return submit(c, desk, actor, slot, row, body)
     sid = row["submission"]

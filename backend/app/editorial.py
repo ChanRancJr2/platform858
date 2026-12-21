@@ -36,6 +36,8 @@ def assessment(c, room, slot, label, row):
     def mark(field, code, advice):
         issues.append({"field": field, "code": code, "advice": advice, "location": release.label})
 
+    for field in blocked_fields(c, room, slot, row):
+        mark(field, "evaluation", "该字段沿用已暂停或旧版的候选。请改写后重新送审。")
     caption = normalized(data.get("subtitle", ""))
     if not release.complete or (
         release.subtitle and not re.search(r"(?<!不)等宽|宽度相同|宽度相等", caption)
@@ -106,7 +108,39 @@ def fields(slot, label, row):
     return {k: v for k, v in candidate.items() if body.get(k) != v and len(v) <= 5000}
 
 
+def blocked_fields(c, room, slot, row):
+    if not room.evaluation or not row.get("draft"):
+        return []
+    epoch = suggestion_epoch(c, room)
+    adopted = c.execute(
+        text("""SELECT a.field_key,d.body,v.digest FROM field_adoption a
+        JOIN desk_document d ON d.version_id=a.suggestion_id
+        JOIN version_ref v ON v.id=a.suggestion_id AND v.org_id=:org
+        WHERE a.work_id=:work AND a.draft_id=:draft"""),
+        {"work": slot.work, "draft": row["draft"], "org": room.org},
+    ).all()
+    return [
+        r.field_key
+        for r in adopted
+        if epoch is None
+        or r.body.get("epoch", 0) != epoch
+        or desk.fingerprint(r.body) != r.digest
+        or r.body.get("fields", {}).get(r.field_key) != row["content"].get(r.field_key)
+    ]
+
+
+def suggestion_epoch(c, room):
+    if not room.evaluation:
+        return 0
+    from .evaluation import gate
+
+    current = gate(c, room)
+    return None if current["paused"] else current["epoch"]
+
+
 def suggest(c, room, actor, slot, label, row):
+    epoch = suggestion_epoch(c, room)
+    desk.require(epoch is not None)
     desk.require(slot.packet and row["state"] in ("draft", "returned") and row["draft"])
     try:
         changes = fields(slot, label, row)
@@ -115,6 +149,7 @@ def suggest(c, room, actor, slot, label, row):
         return row["draft"], row["revision"], "manual"
     desk.require(changes)
     payload = {
+        "epoch": epoch,
         "fields": changes,
         "binding": row["brief"]["binding"],
         "brief": str(row["brief_id"]),
@@ -133,6 +168,9 @@ def suggest(c, room, actor, slot, label, row):
 
 
 def offer(c, room, slot, row):
+    epoch = suggestion_epoch(c, room)
+    if epoch is None:
+        return None
     found = c.execute(
         text("""SELECT s.id,s.draft_id,v.digest,d.body FROM editorial_suggestion s
         JOIN desk_document d ON d.version_id=s.id JOIN version_ref v ON v.id=s.id
@@ -144,7 +182,8 @@ def offer(c, room, slot, row):
         return None
     payload = found.body
     if (
-        payload["binding"] != row["brief"]["binding"]
+        payload.get("epoch", 0) != epoch
+        or payload["binding"] != row["brief"]["binding"]
         or payload["version"] != str(slot.scope.version)
         or payload["brief"] != str(row["brief_id"])
         or payload["draft"] != str(found.draft_id)
@@ -185,6 +224,8 @@ def adopt(c, room, actor, slot, row, body):
 def details(c, room, slot, label, row, editor):
     extra = {"assessment": assessment(c, room, slot, label, row)}
     if editor:
+        if room.evaluation:
+            extra["suggestions_paused"] = suggestion_epoch(c, room) is None
         latest = offer(c, room, slot, row)
         extra["suggestion"] = {k: latest[k] for k in ("id", "editable", "method")} if latest else None
     extra["adopted"] = list(

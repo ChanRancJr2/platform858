@@ -11,7 +11,7 @@ const phases: Record<string,string> = {
   enrolled:"已报名",attributed:"已归因",consulted:"已登记咨询",registered:"已登记凭据",
   accept:"已核款",reuse:"原凭据已核款",conflict:"凭据冲突待复核",
 };
-const roles: Record<string,string> = {teacher:"教研教师",manager:"资料管理员",editor:"内容编辑",reviewer:"运营审批",admissions:"招生顾问",cashier:"核款专员",coordinator:"接待主管",analyst:"数据专员",director:"经营负责人"};
+const roles: Record<string,string> = {teacher:"教研教师",manager:"资料管理员",editor:"内容编辑",reviewer:"运营审批",admissions:"招生顾问",cashier:"核款专员",coordinator:"接待主管",analyst:"数据专员",director:"经营负责人",maintainer:"AI 维护员"};
 const channels:Record<string,string> = {XHS:"小红书",DY:"抖音",WX:"微信公众号",ZH:"知乎",BL:"哔哩哔哩"};
 const channelName=(w:Item)=>channels[w.label.split("-")[0]];
 const isVideo=(w:Item)=>/^(DY|BL)-/.test(w.label);
@@ -22,6 +22,7 @@ type Item = {
   label:string; work:string; revision:number; state:string; channel:string; draft:string|null;
   content?:Copy; initial?:Copy; own:boolean; complete:boolean;
   submission:string; approval:string; edition:string; delivery:string; simulated:string;
+  suggestions_paused?:boolean;
   brief?:{audience:string; question:string; goal:string; stage:string; mode?:string; action?:string; missing?:string[]; manual?:string};
   brief_id?:string; source?:Source; assessment?:Quality; suggestion?:Suggestion;
   destination?:string;channels?:string[];observations?:Observation[];
@@ -32,7 +33,7 @@ type Intake = {
   case:string; published:boolean; consultation:string; enrolled:boolean; attributed:boolean;
   vouchers:{number:string; cents:number; paid:boolean; report:string; when:string}[]; people:number; net:number;
 };
-type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]; studio?:boolean;rights?:boolean;topic?:string;results?:boolean;reception?:boolean};
+type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]; studio?:boolean;rights?:boolean;evaluation?:boolean;topic?:string;results?:boolean;reception?:boolean};
 type Send = (path:string,body:object)=>void;
 const pendingKey = "858.workflow.pending";
 const api = "/api/v1/";
@@ -105,12 +106,12 @@ function Editor({item,send}:{item:Item;send:Send}){
     {item.state==="signed"&&<p className="wf-warn">改稿将使原签认失效，需要重新送审。</p>}
     <div className="wf-actions">
       <button className="wf-primary" disabled={!!item.content&&!dirty}>{item.content?"保存新版":"保存草稿"}</button>
-      {item.state==="draft"&&<button type="button" disabled={dirty||subtitleChanged}
+      {item.state==="draft"&&<button type="button" disabled={dirty||subtitleChanged||item.assessment?.issues.some(i=>i.code==="evaluation")}
         onClick={()=>send(path+"submissions",current)}>提交审核</button>}
     </div>
   </form>
   {item.source&&item.draft&&["draft","returned"].includes(item.state)&&
-    <Fields path={path} base={current} offer={item.suggestion} send={send} disabled={dirty}/>}
+    (item.suggestions_paused?<p className="wf-warn">候选建议已暂停，仍可手工编辑。</p>:<Fields path={path} base={current} offer={item.suggestion} send={send} disabled={dirty}/>) }
   </>;
 }
 
@@ -135,7 +136,7 @@ function Review({item,send}:{item:Item;send:Send}){
       <button className="wf-primary" value="yes" disabled={!item.complete||!!item.assessment?.issues.length}>签认此版</button>
     </div>
   </form>;
-  if(item.state==="signed")return <button className="wf-primary" onClick={()=>send(path+"deliveries",
+  if(item.state==="signed")return <button className="wf-primary" disabled={item.assessment?.issues.some(i=>i.code==="evaluation")} onClick={()=>send(path+"deliveries",
     {...version,approval:item.approval})}>发起模拟交付</button>;
   if(item.state==="unknown")return <div><p className="wf-warn">交付已受理。查证原回执前，请勿重发。</p>
     <button className="wf-primary" disabled={!item.simulated} onClick={()=>send("deliveries/"+item.delivery+"/checks",
@@ -307,14 +308,15 @@ export function Workflow(){
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
       <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
-        <div className="wf-links">{desk?.results&&<a href="/results-lab">经营复盘</a>}{desk?.rights&&<a href="/rights-lab">撤权追查</a>}{desk?.studio&&<a href="/studio-lab">多模态制作</a>}{desk&&!desk.reception&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
+        <div className="wf-links">{desk?.results&&<a href="/results-lab">经营复盘</a>}{desk?.rights&&<a href="/rights-lab">撤权追查</a>}{desk?.studio&&<a href="/studio-lab">多模态制作</a>}{desk&&!desk.evaluation&&!desk.reception&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
         <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button></div>
       </div>
       <div role="status">{notice}</div>
       {desk?.topic&&<p className="wf-note">下一轮方向　{desk.topic}　·　仅作简报参考，本期作品保留原版。</p>}
       {desk&&<fieldset disabled={busy||pending}>
-        {desk.reception?<section className="wf-panel"><h2>本期业务</h2>
-          <a href={["analyst","director"].includes(desk.role)?"/results-lab":"/reception-lab"}>进入工作区</a>
+        {desk.reception||desk.evaluation?<section className="wf-panel"><h2>本期业务</h2>
+          <div className="wf-links">{desk.evaluation&&<a href="/evaluation-lab">评测记录</a>}
+            {desk.reception&&<a href={["analyst","director"].includes(desk.role)?"/results-lab":"/reception-lab"}>进入工作区</a>}</div>
         </section>:desk.sources?<SourceDesk items={desk.sources} role={desk.role} send={send}/>:
           desk.intake?<Enrollment row={desk.intake} role={desk.role} send={send}/>:<div className="wf-layout">
           <nav aria-label="计划作品"><h3>计划作品</h3>
