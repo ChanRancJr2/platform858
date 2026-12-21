@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import campaign, course_jobs, editorial, enrollment, sourcing
+from . import campaign, course_jobs, delivery_review, editorial, enrollment, sourcing
 from . import studio as production
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
@@ -175,7 +175,7 @@ def snapshot(c, desk, slot, *, lock=False):
     row = (
         c.execute(
             text("""
-        SELECT w.revision,w.channel,w.brief_ref brief_id,b.body brief,d.id draft,d.maker_id,p.body content,sel.digest selection_digest,v.digest brief_digest,
+        SELECT w.revision,w.channel,w.brief_ref brief_id,v.revision brief_revision,b.body brief,d.id draft,d.maker_id,p.body content,sel.digest selection_digest,v.digest brief_digest,
             s.id submission,e.id edition,a.id approval,a.accepted,r.note,
             t.id delivery,f.id confirmed,rc.id simulated
         FROM work w JOIN version_ref v ON v.id=w.brief_ref AND v.org_id=:org
@@ -219,6 +219,10 @@ def snapshot(c, desk, slot, *, lock=False):
         )
     ):
         return {"state": "blocked", "revision": 0}
+    # A supplement advances both brief and work. A redirect retires the work only.
+    if slot.packet and row.revision != row.brief_revision and not row.draft:
+        change = delivery_review.redirected(c, desk, slot, row.revision)
+        return change or {"state": "blocked", "revision": 0}
     state = (
         "confirmed"
         if row.confirmed
@@ -236,7 +240,11 @@ def snapshot(c, desk, slot, *, lock=False):
         if row.brief.get("missing")
         else "brief"
     )
-    return {k: v for k, v in dict(row, state=state).items() if k not in ("selection_digest", "brief_digest")}
+    return {
+        k: v
+        for k, v in dict(row, state=state).items()
+        if k not in ("selection_digest", "brief_digest", "brief_revision")
+    }
 
 
 def charts(release):
@@ -286,8 +294,10 @@ def catalog(c, desk, actor):
         }
         history = (
             c.execute(
-                text("""SELECT revision,state,note,recorded_at FROM desk_result
-            WHERE work_id=:work AND plan_ref=:plan ORDER BY recorded_at,operation_id"""),
+                text("""SELECT r.revision,r.state,r.note,r.recorded_at,r.action,
+                 left(encode(sha256(convert_to(o.person_id::text||o.org_id::text,'UTF8')),'hex'),10) AS operator
+            FROM desk_result r JOIN operation o ON o.id=r.operation_id
+            WHERE r.work_id=:work AND r.plan_ref=:plan ORDER BY r.recorded_at,r.operation_id"""),
                 {"work": slot.work, "plan": desk.plan},
             )
             .mappings()
@@ -299,6 +309,8 @@ def catalog(c, desk, actor):
                 **row,
                 own=own,
                 history=history,
+                observations=delivery_review.observations(c, desk, row.get("delivery")),
+                channels=delivery_review.choices(c, desk, actor, label) if row["state"] == "signed" else [],
                 releases=releases,
                 initial=slot.initial if actor.role == "editor" else None,
                 complete=slot.releases[key].complete if key else False,
@@ -497,7 +509,11 @@ def submit(c, desk, actor, slot, row, data):
 def command(c, desk, actor, slot, label, action, body):
     row = snapshot(c, desk, slot, lock=True)
     rev = row["revision"]
-    require(row["state"] != "blocked" and visible(c, slot) and rev == body.pop("expected_revision"))
+    require(
+        row["state"] not in ("blocked", "redirected")
+        and visible(c, slot)
+        and rev == body.pop("expected_revision")
+    )
     if action == "briefs":
         require(rev == 0)
         channel, letter = label.split("-")
@@ -509,6 +525,8 @@ def command(c, desk, actor, slot, label, action, body):
         )
         return brief, 1, "needs_input" if body.get("missing") else "brief"
     require(rev and row["channel"] == body.pop("channel"))
+    if action == "redirects":
+        return delivery_review.redirect(c, desk, actor, label, slot, row, body)
     if action == "supplements":
         return sourcing.supplement(c, desk, slot, row, body)
     if action in ("suggestions", "adoptions"):

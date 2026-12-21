@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
-from . import sourcing, studio, workbench
+from . import rights, sourcing, studio, workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
@@ -99,6 +99,11 @@ class Dispatch(Edition):
     approval: UUID
 
 
+class Redirect(Dispatch):
+    target: Line
+    reason: Line
+
+
 class Check(Edition):
     evidence: UUID
     work: UUID
@@ -126,6 +131,7 @@ ROLES = {
     "submissions": "editor",
     "reviews": "reviewer",
     "deliveries": "reviewer",
+    "redirects": "editor",
     "checks": "reviewer",
     "consultations": "admissions",
     "enrollment": "admissions",
@@ -177,6 +183,10 @@ def previous(c, desk, actor, account, key, digest=None):
         if service.action in ("facts", "file"):
             p = desk.sources.get(service.subject_id)
             allow(p and p.scope.org == actor.org and current(c, p.internal()) == p.processing)
+        elif service.action == "rights.stops":
+            allow(rights.manages(c, desk, actor, service.subject_id))
+        elif service.action in ("rights.verify", "rights.withdraw", "rights.receipts"):
+            allow(rights.can_work(c, desk, actor, service.subject_id))
         else:
             allow(
                 studio.receipt_allowed(
@@ -191,6 +201,9 @@ def previous(c, desk, actor, account, key, digest=None):
         _, slot = by_work(desk, row.work_id)
         allow(slot and row.work_id in actor.assigned and flow.visible(c, slot))
         allow(flow.snapshot(c, desk, slot)["state"] not in ("blocked", "new"))
+        if row.action == "redirects":
+            _, target = by_work(desk, row.resource_id)
+            allow(target and target.work in actor.assigned and flow.visible(c, target))
     else:
         allow(row.case_id == desk.intake.case and row.case_id in actor.assigned)
     if digest and digest != row.request_digest:
@@ -311,6 +324,7 @@ def router(desk: flow.Desk):
                     "csrf": csrf,
                     "items": [],
                     "sources": sourcing.cards(c, desk, actor),
+                    "rights": bool(desk.sources and actor.role == "manager"),
                 }
             if actor.role in ("admissions", "cashier"):
                 allow(desk.intake.case in actor.assigned)
@@ -326,6 +340,7 @@ def router(desk: flow.Desk):
                 "csrf": csrf,
                 "items": flow.catalog(c, desk, actor),
                 "studio": bool(desk.studio and actor.role == "editor"),
+                "rights": bool(desk.sources and actor.role == "reviewer"),
             }
 
     @api.get("/works/{work}/preview/{draft}")
@@ -382,6 +397,8 @@ def router(desk: flow.Desk):
             replayed = item is not None
             if not replayed:
                 note = data.get("number")
+                if action == "redirects":
+                    note = data["target"] + " · " + data["reason"]
                 if action == "reviews":
                     note = data["position"] + " · " + data["reason"]
                 if work:
@@ -404,6 +421,11 @@ def router(desk: flow.Desk):
                 result = callback(c, actor, model.model_dump(), account)
                 item = record(c, desk, actor, k, digest, action, None, None, result, None, subject=subject)
             return dict(item, replayed=replayed, request_id=request.state.request_id)
+
+    if desk.sources:
+        from .rights_api import mount as mount_rights
+
+        mount_rights(api, desk, session, service)
 
     if desk.studio:
         from .studio_api import mount
@@ -448,6 +470,10 @@ def router(desk: flow.Desk):
     @api.post("/works/{work}/reviews")
     def review(request: Request, key: Key, work: UUID, body: Review):
         return write(request, key, "reviews", body, work)
+
+    @api.post("/works/{work}/redirects")
+    def redirect(request: Request, key: Key, work: UUID, body: Redirect):
+        return write(request, key, "redirects", body, work)
 
     @api.post("/works/{work}/deliveries")
     def dispatch(request: Request, response: Response, key: Key, work: UUID, body: Dispatch):

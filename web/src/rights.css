@@ -1,0 +1,14 @@
+.rc .rc-check {display:flex;align-items:center;gap:9px;font-weight:500}
+.rc .rc-check input {width:17px;height:17px;margin:0;flex-shrink:0}
+.rc-summary {display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 26px}
+.rc-summary div {flex:1 0 110px;background:#edf5f7;border-radius:9px;padding:16px;color:#425d71;font-size:14px}
+.rc-summary b {display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-bottom:4px;color:#143953}
+.rc-summary .rc-alert {background:#fff3e0;color:#73470d}
+.rc-work {padding:2px 0 18px;border-top:1px solid #d5e2ea}
+.rc-item {border-left:3px solid #8abdb5;background:#f6fafb;padding:17px 19px;margin-top:12px;border-radius:4px}
+.rc-item .wf-heading {padding-bottom:0;border:none;font-size:14px}
+.rc-log {font-size:13px;color:#37566c;margin:16px 0}
+.rc-log>div {display:flex;gap:6px 16px;flex-wrap:wrap;border-bottom:1px solid #dae4ea;padding:11px 0}
+.rc-log span {font-variant-numeric:tabular-nums}
+.rc .wf-actions:empty {display:none}
+@media(max-width:600px){.rc-item{padding:12px}.rc-log>div{flex-direction:column}}

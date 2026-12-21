@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import "./workflow.css";
+import {Receipts,type Observation} from "./Rights";
 import {Checks, FactSheet, Fields, SourceDesk, SourceMode, modes,
   type Card, type Quality, type Source, type Suggestion} from "./Sourcing";
 
 const phases: Record<string,string> = {
-  manual:"候选中断，可人工续写",needs_input:"待补件",accepted:"核准已记录",cleared:"整版准用",suggested:"候选已准备",
+  redirected:"已换渠道",manual:"候选中断，可人工续写",needs_input:"待补件",accepted:"核准已记录",cleared:"整版准用",suggested:"候选已准备",
   new:"待简报",brief:"待制作",draft:"草稿",review:"待审",signed:"已签认",returned:"已退修",
   unknown:"待查证",confirmed:"已确认交付",blocked:"素材受限",mismatch:"回执不匹配",
   enrolled:"已报名",attributed:"已归因",consulted:"已登记咨询",registered:"已登记凭据",
@@ -23,14 +24,15 @@ type Item = {
   submission:string; approval:string; edition:string; delivery:string; simulated:string;
   brief?:{audience:string; question:string; goal:string; stage:string; mode?:string; action?:string; missing?:string[]; manual?:string};
   brief_id?:string; source?:Source; assessment?:Quality; suggestion?:Suggestion;
-  note?:string; history:{revision:number; state:string; note?:string; recorded_at:string}[];
+  destination?:string;channels?:string[];observations?:Observation[];
+  note?:string; history:{revision:number; state:string; note?:string; recorded_at:string;operator:string}[];
   releases:Record<string,{label:string; complete:boolean; playable:boolean;aspect:string;charts:Chart[];subtitle?:string}>;
 };
 type Intake = {
   case:string; published:boolean; consultation:string; enrolled:boolean; attributed:boolean;
   vouchers:{number:string; cents:number; paid:boolean; report:string; when:string}[]; people:number; net:number;
 };
-type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]; studio?:boolean};
+type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]; studio?:boolean;rights?:boolean};
 type Send = (path:string,body:object)=>void;
 const pendingKey = "858.workflow.pending";
 const api = "/api/v1/";
@@ -185,11 +187,25 @@ function Work({item:w,role,send}:{item:Item;role:string;send:Send}){
             <p className="wf-copy">{w.content.copy}</p>}<p>{w.content.action}</p></>}
         </div>
       </div>}
+      {w.destination&&<p className="wf-warn">原签认已停用。请在 {w.destination} 按目标渠道制作并重新送审。</p>}
       {writing&&<Editor item={w} send={send}/>}
+      {!!w.channels?.length&&edit&&<details><summary>变更交付渠道</summary>
+        <form onSubmit={e=>{e.preventDefault();send("works/"+w.work+"/redirects",
+          {...input(e.currentTarget),expected_revision:w.revision,channel:w.channel,
+            approval:w.approval,edition:w.edition,submission:w.submission})}}>
+          <p className="wf-warn">当前版本将停止交付。沿用已核简报，目标渠道须重新制稿并由另一人签认。</p>
+          <label>空闲渠道作品<select name="target" required defaultValue="">
+            <option disabled value="">选择同一许可范围内的作品</option>
+            {w.channels.map(k=><option key={k} value={k}>{channels[k.split("-")[0]]} · {k}</option>)}
+          </select></label>
+          <label>变更原因<input name="reason" required maxLength={180}/></label>
+          <button>停用原签认并转入新渠道</button></form></details>}
+      {!!w.observations?.length&&<Receipts rows={w.observations}/>}
+
       {!edit&&<Review item={w} send={send}/>}
       <details><summary>流转记录 · {w.history.length}</summary>
         {[...w.history].reverse().map((h,i)=><p key={i}><time>{new Date(h.recorded_at).toLocaleTimeString("zh-CN",{hour12:false})}</time>
-         　V{h.revision}　{phases[h.state]}　{h.note}</p>)}</details>
+         　V{h.revision}　{phases[h.state]}　{h.note}　经办 {h.operator}</p>)}</details>
     </>}
   </>;
 }
@@ -291,7 +307,7 @@ export function Workflow(){
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
       <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
-        <div className="wf-links">{desk?.studio&&<a href="/studio-lab">多模态制作</a>}{desk&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
+        <div className="wf-links">{desk?.rights&&<a href="/rights-lab">撤权追查</a>}{desk?.studio&&<a href="/studio-lab">多模态制作</a>}{desk&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
         <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button></div>
       </div>
       <div role="status">{notice}</div>
