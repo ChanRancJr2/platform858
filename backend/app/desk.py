@@ -20,6 +20,7 @@ from .materials import Permit, Scope, current
 from .media_review import convolution, parse_vtt
 
 if TYPE_CHECKING:
+    from . import academy as education
     from . import evaluation as quality
 
 
@@ -81,8 +82,16 @@ class Desk:
     studio: production.Studio | None = None
     market: business.Market | None = None
     evaluation: quality.Suite | None = None
+    academy: education.Classroom | None = None
 
     def __post_init__(self):
+        if self.academy and (
+            not self.sources
+            or not self.academy.students
+            or any(key != student.person for key, student in self.academy.students.items())
+            or any(lesson.scope.org != self.org for lesson in self.academy.lessons.values())
+        ):
+            raise ValueError("incomplete classroom scope")
         if self.evaluation and (not self.sources or not self.evaluation.members):
             raise ValueError("incomplete evaluation scope")
         if self.market:
@@ -139,9 +148,17 @@ class Desk:
                             "SELECT 1 FROM p032_v1.eval_run,p032_v1.eval_member,p032_v1.case_result,p032_v1.eval_review,p032_v1.eval_task LIMIT 0"
                         )
                     )
+                if self.academy:
+                    c.execute(
+                        text("""SELECT 1 FROM p032_v1.exam,p032_v1.exam_member,p032_v1.exam_control,
+                    p032_v1.paper_receipt,p032_v1.rubric_point,p032_v1.point_decision,p032_v1.grade_sign,
+                    p032_v1.grade_item,p032_v1.appeal,p032_v1.answer_segment,p032_v1.answer_correction,
+                    p032_v1.practice_item,p032_v1.practice_event,p032_v1.practice_decision,
+                    p032_v1.receiver_event,p032_v1.receiver_effect,p032_v1.duty_receipt,p032_v1.candidate_version LIMIT 0""")
+                    )
                 return c.scalar(
                     text(
-                        "SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0009','0010','0011')"
+                        "SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0009','0010','0011','0012')"
                     )
                 )
         except SQLAlchemyError:

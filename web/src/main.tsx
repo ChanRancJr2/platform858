@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { SessionLab } from "./SessionLab";
+import { Teaching } from "./Teaching";
 import { Evaluation } from "./Evaluation";
 import { Results } from "./Results";
 import { Reception } from "./Reception";
@@ -96,6 +97,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
+  location.pathname === "/teaching-lab" ? <Teaching/> :
   location.pathname === "/evaluation-lab" ? <Evaluation/> :
   location.pathname === "/results-lab" ? <Results/> :
   location.pathname === "/reception-lab" ? <Reception/> :

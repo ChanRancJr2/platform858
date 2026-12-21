@@ -4,7 +4,12 @@ export type Send=(path:string,body:object)=>void;
 const api="/api/v1/";
 type Result={operation_id:string;resource_id:string;state:string;action:string;revision:number};
 
-export function useService<T extends {csrf:string}>(endpoint:string,labels:Record<string,string>){
+type Options={
+  live?:boolean;
+  recoveryPath?:(path:string)=>string;
+  recover?:(path:string)=>Promise<string>;
+};
+export function useService<T extends {csrf:string}>(endpoint:string,labels:Record<string,string>,options:Options={}){
   const pendingKey="858.pending."+endpoint;
   const [data,setData]=useState<T>();
   const [notice,setNotice]=useState("");
@@ -15,11 +20,16 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
   const describe=(r:Result)=>(labels[r.state]??"操作已记录")+"　·　第 "+r.revision+" 版";
   function clear(){
     sessionStorage.removeItem(pendingKey);
+    if(options.recover)sessionStorage.removeItem(pendingKey+".check");
     setPending(false);
   }
   async function load(rev:number,message=""){
     const key=sessionStorage.getItem(pendingKey);
-    if(key){
+    const check=options.recover?sessionStorage.getItem(pendingKey+".check"):null;
+    if(key&&check&&options.recover){
+      message=await options.recover(check);
+      if(rev===generation.current)clear();
+    }else if(key){
       const found=await fetch(api+"operations/current",{cache:"no-store",redirect:"error",
         headers:{"Idempotency-Key":key},signal:AbortSignal.timeout(6000)});
       if(found.ok){
@@ -55,6 +65,8 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
   const send:Send=(path,body)=>void run(async rev=>{
     if(!data||sessionStorage.getItem(pendingKey))return;
     const key=crypto.randomUUID();
+    const recovery=options.recoveryPath?.(path);
+    if(recovery)sessionStorage.setItem(pendingKey+".check",recovery);
     sessionStorage.setItem(pendingKey,key);
     setPending(true);
     const response=await fetch(api+path,{method:"POST",cache:"no-store",redirect:"error",
@@ -80,5 +92,45 @@ export function useService<T extends {csrf:string}>(endpoint:string,labels:Recor
     window.addEventListener("pageshow",restore);
     return ()=>{generation.current++;lock.current=false;window.removeEventListener("pageshow",restore)};
   },[endpoint]);
+  useEffect(()=>{
+    if(!options.live)return;
+    let watching=false;
+    async function check(){
+      if(watching||lock.current||document.hidden||sessionStorage.getItem(pendingKey))return;
+      const rev=generation.current;
+      watching=true;
+      try{
+        const result=await fetch(api+endpoint,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)});
+        const next=result.ok?await result.json():undefined;
+        if(rev===generation.current){
+          setData(next);
+          if(!next)setNotice("当前登录或岗位不可用。");
+        }
+      }catch{
+        if(rev===generation.current){
+          setData(undefined);
+          setNotice("暂时无法复核权限，已收起内容。请刷新。");
+        }
+      }finally{watching=false}
+    }
+    function hide(){
+      generation.current++;
+      lock.current=false;
+      setData(undefined);
+      setNotice("");
+    }
+    function change(){
+      if(document.hidden)hide();
+      else refresh();
+    }
+    const timer=window.setInterval(()=>void check(),3500);
+    document.addEventListener("visibilitychange",change);
+    window.addEventListener("pagehide",hide);
+    return ()=>{
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",change);
+      window.removeEventListener("pagehide",hide);
+    };
+  },[endpoint,options.live]);
   return {data,busy,pending,refresh,send,notice};
 }

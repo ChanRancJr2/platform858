@@ -1,0 +1,53 @@
+.tc .wf-wrap{width:min(1060px,92%)}
+.tc .wf-head{flex-wrap:wrap}
+.tc main{padding-top:26px}
+.tc .tc-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr);gap:20px;align-items:start}
+.tc aside{display:grid;gap:16px;min-width:0}
+.tc .tc-tabs,.tc .tc-title,.tc .tc-list,.tc .tc-source,.tc .tc-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tc .tc-tabs{margin-top:18px;gap:8px}
+.tc .tc-tabs button[aria-pressed=true]{color:var(--teal);border-color:#71ae9d;background:#e4f6f0}
+.tc .tc-menu{margin:0 0 20px;border-bottom:1px solid #d5e0e4;gap:22px}
+.tc .tc-menu button{color:#46616d;border-radius:0;background:transparent;border:0;border-bottom:3px solid transparent;padding:10px 4px 13px;font-size:16px}
+.tc .tc-menu button[aria-pressed=true]{border-color:var(--teal);background:transparent}
+.tc .tc-title,.tc .tc-source{justify-content:space-between}
+.tc .tc-title h3,.tc .tc-inline button,.tc .tc-inline label{margin:0}
+.tc .tc-inline{margin-top:14px;align-items:end}
+.tc .tc-inline label{flex:1;min-width:min(220px,100%)}
+.tc .tc-inline button{min-height:46px}
+.tc .tc-two,.tc .tc-three{display:grid;gap:0 18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tc .tc-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tc .tc-source,.tc .tc-record,.tc .tc-group{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+.tc .tc-source{padding-top:12px;margin-top:12px}
+.tc .tc-record>button,.tc .tc-inset>button,.tc .tc-group>button{margin-top:12px}
+.tc .tc-source>button{padding:7px 10px}
+.tc button.tc-link{color:var(--teal);border:0;padding:6px 0;text-align:left;line-height:1.6}
+.tc button.tc-link:hover,.tc button.tc-link[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px;background:transparent}
+.tc time{display:block;margin-top:7px;font-size:13px}
+.tc .tc-inset,.tc .tc-item,.tc .tc-score,.tc p.tc-hint{background:#eff5f9;border-radius:10px;padding:16px 18px;margin-top:14px}
+.tc .tc-item{background:#f6f9fb}
+.tc .tc-inset h3,.tc .tc-item label.tc-check{margin-top:0}
+.tc .tc-check{display:flex;align-items:baseline;gap:10px;font-size:15px;line-height:1.7}
+.tc .tc-check input{width:auto;accent-color:var(--teal);margin:0;flex-shrink:0}
+.tc .tc-score{display:flex;align-items:center;gap:16px 30px;flex-wrap:wrap;background:#e9f7f3}
+.tc .tc-score b{display:block;color:#066558;font-size:24px;margin-top:5px}
+.tc .tc-score span,.tc .tc-score p{font-size:14px}
+.tc .tc-score p{margin:0}
+.tc .tc-graph{margin-top:14px;font-size:14px}
+.tc .tc-graph text{fill:#213f52}
+.tc input,.tc select,.tc button{min-width:0;max-width:100%}
+.tc input[type=datetime-local]{font-size:14px}
+.tc button{overflow-wrap:anywhere}
+@media(max-width:860px){
+  .tc .tc-layout{grid-template-columns:minmax(0,1fr)}
+  .tc .tc-three{grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}
+}
+@media(max-width:560px){
+  .tc .tc-two{grid-template-columns:minmax(0,1fr)}
+  .tc .tc-menu{gap:8px}
+  .tc .tc-menu button{font-size:14px}
+  .tc header .wf-wrap{gap:6px;flex-wrap:wrap}
+  .tc .tc-item,.tc .tc-inset,.tc .tc-score{padding:12px}
+  .tc .tc-inline{align-items:stretch;flex-direction:column}
+  .tc .tc-inline button{justify-content:center}
+}
+.tc video{display:block;width:100%;max-height:430px;background:#152c3c;border-radius:8px;margin-top:12px}

@@ -4,6 +4,7 @@ import hmac
 import re
 import secrets
 from contextlib import contextmanager
+from dataclasses import replace
 from hashlib import sha256
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -14,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
-from . import rights, sourcing, studio, workbench
+from . import academy, rights, sourcing, studio, workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
@@ -189,6 +190,13 @@ def previous(c, desk, actor, account, key, digest=None):
             allow(desk.market and permitted(desk, actor) and service.subject_id == desk.market.term)
             if service.action == "results.export":
                 allow(desk.market.export_scope in actor.assigned)
+        elif service.action.startswith("teaching."):
+            allow(desk.academy and desk.academy.id == service.subject_id and actor.role in academy.ROLES)
+            academy.lock(c, desk, actor)
+            if actor.role == "learner":
+                learner = desk.academy.students[actor.person]
+                access = academy.access(c, desk, learner)
+                allow(access["member"] and (access["study"] or service.action == "teaching.submit"))
         elif service.action.startswith("evaluation."):
             allow(
                 desk.evaluation
@@ -337,12 +345,18 @@ def router(desk: flow.Desk):
     @api.get("/works")
     def listing(request: Request):
         with session(request) as (c, actor, csrf, _):
+            if desk.academy and actor.role in academy.ROLES and actor.role != "manager":
+                allow(desk.academy.id in actor.assigned)
+                return {"role": actor.role, "csrf": csrf, "items": [], "teaching": True}
             if actor.role in ("teacher", "manager"):
                 return {
                     "role": actor.role,
                     "csrf": csrf,
                     "items": [],
                     "sources": sourcing.cards(c, desk, actor),
+                    "teaching": bool(
+                        desk.academy and desk.academy.id in actor.assigned and actor.role == "manager"
+                    ),
                     "rights": bool(desk.sources and actor.role == "manager"),
                 }
             if (
@@ -460,9 +474,16 @@ def router(desk: flow.Desk):
                 item = record(c, desk, actor, k, digest, action, work, case, result, note)
             return dict(item, replayed=replayed, request_id=request.state.request_id)
 
-    def service(request, key, subject, action, model, role, callback):
+    def service(request, key, subject, action, model, role, callback, *, finalize=None):
         with session(request) as (c, actor, _, account):
             allow(actor.role == role and subject in actor.assigned)
+            if action.startswith("teaching."):
+                module = (
+                    "05"
+                    if role in ("instructor", "moderator") or action in ("teaching.submit", "teaching.appeal")
+                    else ("03" if role in ("manager", "registrar") else "06")
+                )
+                actor = replace(actor, issuer=module)
             actor.check(c, role, subject)
             k = flow.fingerprint(str(key))
             digest = flow.fingerprint([action, str(subject), model.model_dump(mode="json")])
@@ -470,8 +491,17 @@ def router(desk: flow.Desk):
             replayed = item is not None
             if not replayed:
                 result = callback(c, actor, model.model_dump(), account)
+                if isinstance(result, Response):
+                    return result
                 item = record(c, desk, actor, k, digest, action, None, None, result, None, subject=subject)
+                if finalize:
+                    finalize(c, actor, item, model.model_dump())
             return dict(item, replayed=replayed, request_id=request.state.request_id)
+
+    if desk.academy:
+        from .teaching_api import mount as mount_teaching
+
+        mount_teaching(api, desk, session, service)
 
     if desk.evaluation:
         from .evaluation_api import mount as mount_evaluation

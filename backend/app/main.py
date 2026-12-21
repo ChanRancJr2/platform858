@@ -45,6 +45,10 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
             # Never echo an uploaded clip or editor's personal notes in validation diagnostics.
             if request.url.path.startswith("/api/v1/studio/"):
                 return JSONResponse({"detail": "invalid production request"}, status_code=422)
+            if request.url.path.startswith(("/api/v1/teaching", "/api/v1/exams", "/api/v1/exam-attempts/",
+                    "/api/v1/sessions/", "/api/v1/answers/", "/api/v1/classes/", "/api/v1/submissions/",
+                    "/api/v1/grades/", "/api/v1/practices/", "/api/v1/remedial-assignments")):
+                return JSONResponse({"detail": "invalid teaching request"}, status_code=422)
             return await request_validation_exception_handler(request, exc)
 
     if campaign is not None:
@@ -115,6 +119,8 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
         if desk is not None:
             app.add_api_route("/workflow-lab", index, methods=["GET"])
+            if desk.academy:
+                app.add_api_route("/teaching-lab",index,methods=["GET"])
             if desk.evaluation:
                 app.add_api_route("/evaluation-lab",index,methods=["GET"])
             if desk.market:

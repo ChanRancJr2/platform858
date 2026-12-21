@@ -250,9 +250,18 @@ def test_sourcing_schema():
 
 
 def test_evaluation_schema():
-    _, stmts = render(command.upgrade, "head")
+    _, stmts = render(command.upgrade, "0011")
     check_dependencies(stmts, expected=253)
     down, _ = render(command.downgrade, "0011:0010")
     restore, _ = render(command.upgrade, "0010:0011", "restore=held")
     assert down.count("SET SCHEMA p07_evaluation_held") == 5
     assert restore.count("SET SCHEMA p032_v1") == 5
+
+
+def test_teaching_schema():
+    _, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=314)
+    down, _ = render(command.downgrade, "0012:0011")
+    restore, _ = render(command.upgrade, "0011:0012", "restore=held")
+    assert down.count("SET SCHEMA p07_teaching_held") == 18
+    assert restore.count("SET SCHEMA p032_v1") == 18

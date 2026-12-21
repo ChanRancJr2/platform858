@@ -18,6 +18,7 @@ class Operator:
     role: str
     assigned: frozenset[UUID]
     environment: UUID
+    issuer: str = "01"
 
     def check(self, c, role, subject):
         if (
@@ -45,9 +46,9 @@ class Operator:
             text("""
             INSERT INTO p032_v1.evidence
                 (id,org_id,environment_ref,issuer,kind,object_ref,digest,recorded_at)
-            VALUES(gen_random_uuid(),:org,:env,'01',:kind,:subject,:digest,now()) RETURNING id
+            VALUES(gen_random_uuid(),:org,:env,:issuer,:kind,:subject,:digest,now()) RETURNING id
         """),
-            dict(org=self.org, env=self.environment, kind=kind, subject=subject, digest=digest),
+            dict(org=self.org, env=self.environment, issuer=self.issuer, kind=kind, subject=subject, digest=digest),
         )
 
 

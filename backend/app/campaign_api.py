@@ -32,7 +32,7 @@ class CampaignAccess:
                     p032_v1.permit_scope,p032_v1.permit_decision LIMIT 0""")
                 )
                 return c.scalar(
-                    text("SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0008','0009','0010')")
+                    text("SELECT version_num FROM public.platform858_revision WHERE version_num IN ('0008','0009','0010','0011','0012')")
                 )
         except SQLAlchemyError:
             return None
