@@ -48,7 +48,7 @@ def verify_remaining(approved, *, confirmed=False):
 
 def overview(book):
     """Read-only: inspect bounded local statuses, never call a provider."""
-    from .cloud_directory import PROJECTS, CAPABILITIES, for_project
+    from .cloud_directory import PROJECTS, CAPABILITIES, for_project, FREE_STOP_REPORTED
     from .media_batch import history
 
     def page(name, title, headings, height):
@@ -67,7 +67,7 @@ def overview(book):
     ttk.Label(pf, text="模型接口通过仅表示合成请求成功。各项目业务链路仍须分别联调。").pack(anchor="w", pady=12)
     ttk.Label(pf, text="切换到「模型清单」查看具体模型、对应项目与可选能力。").pack(anchor="w")
     mf, models = page("  模型清单  ", "接口验证记录  ·  打开此页不会发出请求", [
-        ("能力", 98), ("模型或工具", 200), ("项目", 175), ("计划", 65), ("历史验证", 182)], len(CAPABILITIES))
+        ("能力", 98), ("模型或工具", 252), ("项目", 175), ("计划", 65), ("历史验证", 182), ("用完即停", 110)], len(CAPABILITIES))
     ttk.Label(mf, text="这里只显示本工作区历史。换密钥后仍保留回执，不能据此推断当前密钥全部权限。").pack(anchor="w", pady=10)
 
     def refresh():
@@ -86,7 +86,8 @@ def overview(book):
             state = status.get(kind)
             label = {"verified": "已通过 · 合成样例", "reviewed": "已校字 · 待核账", "pending": "待验证",
                      "check_original": "核对原记录"}.get(state, "未实测")
-            models.insert("", "end", values=(item.label, item.model, " ".join(item.projects), item.phase, label))
+            models.insert("", "end", values=(item.label, item.model, " ".join(item.projects), item.phase, label,
+                        "用户已确认" if item.model in FREE_STOP_REPORTED else "另核"))
     refresh()
     return refresh
 

@@ -230,3 +230,39 @@ Windows、Edge 与 Playwright 环境使用已安装的 web 依赖。工程根运
 在 backend 虚拟环境运行 `python -m app.media_batch` 查看工作区回执。实测使用已安装 requirements-agent-win.txt 锁定 websockets 的隔离解释器，入口另需 `--confirmed-free-only`，仅限经授权、逐型号确认北京赠额和免费用完即停之后使用。计划七次，依次为一张公式识别、两张画面理解及两对实时朗读和转写。输入限定为固定板书、短句和本批流式音频，图像和 WAV 直接传 Data URI。qwen4-max 负责公式与画面，qwen-audio-3.1-realtime-flash 经 WSS 发起单轮朗读，qwen3-asr-flash 回听。每个动作发前写盘，首个异常停止。保留 .local/p0611 及原动作，按原回执查证。
 
 全批核验通过或既有示意句完成听校后，根目录执行 `node web/tests/media-preview.mjs --export`，重新核对动作、请求摘要和产物，合并两段单声道 WAV，按采样数生成字幕。浏览器将带字幕的板书与音轨封装为 WebM，复查画幅、两段声音、字幕底色切换及音频时长后保存本机待审样片。仅第二句“仅做示意”与“仅作示意”的同音差异支持听校样片。原动作、输入、响应摘要、音频和原文须与独立听校记录逐项一致。严格验收仍拦截该差异，原始回执与计量状态独立保留。导出只读历史数据。时间点表示分段边界，逐字对齐需另验。回退到 28ef560 可停用该入口，保留本机历史。
+
+## P07.1 · 两来源创作与营销联调
+
+默认离线复验在项目根运行 `./scripts/check.ps1 -WithAgent -Offline`。沿用已有开发锁、离线增量包和已有容器镜像，只在临时 Compose、回环端口使用合成数据。新增 [campaign_lab](backend/tests/campaign_lab.py) 走一次性 0008，缺省使用固定分镜和合成摘要。浏览器需本机 Edge 和 Chrome，测试自行启动和关闭服务。仅测试配置装配 /campaign-lab 与 GET /api/v1/campaign/deliveries，匿名请求拒绝。该页只展示服务器指定批次的交付进度，无外部写入。
+
+[新迁移](backend/migrations/versions/0008_campaign.sql) 在 0007 上增加 14 张表。交付观察、确认分开。咨询与报名档、报送、凭据、核实决定、账项分别记录。唯一身份采用机构、签发范围、原号。只在内部已核身份、岗位和分派的受信调用中使用 [审批](backend/app/campaign.py) 和 [核款](backend/app/enrollment.py)。写入命令未向浏览器开放。每次使用独立的 READ COMMITTED 事务，异常回滚。平台未接入真实支付或发稿。授权、原始材料、模板首件和人工决定在测试中由合成夹具提供。
+
+**回退与恢复**　沿用离线 SQL 预览。0008:0007 将新增表移入 p07_campaign_held，禁止直接重建。停写、备份、排空连接、隔离留存表权限，再用 -x restore=held upgrade 0007:0008 的审阅稿恢复。核对原账表与行、会话现权、实际采用及未明交付。原结果未知只查询原号。旧版应用不消费留存表。仅隔离库实测迁移，未演练生产备份。停用本轮应用可切回 4e277fa 的独立副本，保留媒体目录和历史记录。
+
+### 可选媒体验证
+
+仅在具备原合成音频的受控开发机运行。输入为 .local/p0611/tts-0.wav 和 tts-1.wav 两句示范音，严格核摘要。无内置音频和二进制下载，缺失时停止，禁止重发历史请求。Windows 本机安装 Microsoft YaHei、已有 web 依赖、Edge、Chrome，手动指定已审 FFmpeg 程序绝对路径到 APP858_FFMPEG。本次验证使用 imageio-ffmpeg 缓存的 Windows 9.0.2，脚本只接受固定摘要。不要面向不可信上传文件开放本实验。只处理本机生成的固定输入。
+
+在项目根的新 PowerShell 终端执行以下命令。每次换全新的 p07-* 输出名，出错保留目录，不覆盖历史。每步成功后执行下一步。
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -X utf8 -m tests.course_sources $env:APP858_FFMPEG p07-source
+.\.venv\Scripts\python.exe -X utf8 -m tests.course_lab $env:APP858_FFMPEG p07-source p07-cut2
+.\.venv\Scripts\python.exe -X utf8 -m tests.course_gallery p07-cut2
+Set-Location ..
+node web/tests/course-gallery.mjs p07-cut2
+Set-Location web
+npm.cmd run build
+Set-Location ..\backend
+$env:APP858_ENV='test'
+$env:APP858_LAB='disposable'
+$env:APP858_COURSE_RUN='p07-cut2'
+.\.venv\Scripts\python.exe -X utf8 -m pytest -s --tb=short tests/campaign_lab.py
+```
+
+长时输入是静态自习课件和稀疏口播。使用 FFmpeg 输出流信息作固定文件断言，scdet 只提镜头边界。章节、讲师、语音和知识点来自标注。未运行整课 ASR、说话人分离、视觉模型或通用 FFprobe 解析。完成后读取 .local/p07-cut2/index.html、report.json、字幕和关键帧。注意 DY-B-r1 为故意退修的无口播反例。额外画幅和退修版本均不新增作品。示范成片不代表运营正式签发。
+
+04 模型目录支持记录操作者报告的用完即停状态。设置记录只作用于清单，不能证明剩余额度、供应商可用性或当前批次授权。原有实调入口、固定题集和实发限制保持不变。
+
+故障注入仅用新建的合成副本。V-02 的内容摘要不一致时应报 changed source。V-01 已完成则其独立清单 V-01-complete.json 与成片可继续核查。核实原片、授权和原动作后，可在 backend 目录执行 `./.venv/Scripts/python.exe -X utf8 -m tests.course_lab $env:APP858_FFMPEG p07-source p07-restored p07-interrupted`。最后一个位置参数为保留完好 V-01 的本机实验目录。恢复时比对输入、配方和产物摘要，在新目录复用第一份，再处理第二份。限同一开发机受控合成文件，不能把自带摘要的外部目录当作可信清单。完整重编码后的容器字节可能变化，重新登记版本和许可。

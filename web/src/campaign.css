@@ -1,0 +1,18 @@
+.campaign p { color:#516b7c; margin:10px 0 22px; }
+.campaign h2 { font-size:20px; }
+.campaign .metrics { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:28px; }
+.campaign section { background:#e6f0f9; padding:18px; border-radius:12px; }
+.campaign section+section { background:#def2ec; }
+.campaign strong { font-size:32px; margin-top:6px; }
+.campaign ul { list-style:none; padding:0; border:1px solid #dbe3e9; border-radius:12px; overflow:hidden; }
+.campaign li { display:grid; grid-template-columns:1fr 1.3fr 1fr 1fr; align-items:center; gap:8px;
+  background:white; padding:15px 20px; }
+.campaign li+li { border-top:1px solid #e1e9ee; }
+.campaign em { background:#fff0d5; color:#814006; }
+.campaign em[data-status=confirmed] { color:#00634c; background:#dcf6ea; }
+.campaign button[aria-pressed=true] { color:white; background:#135e59; }
+@media(max-width:580px){
+ .campaign li { grid-template-columns:1fr 1fr; font-size:14px; }
+ .campaign li span:nth-child(2) { text-align:right; }
+ .campaign section { font-size:14px; padding:12px; }
+}

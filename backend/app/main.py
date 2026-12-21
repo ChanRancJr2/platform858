@@ -14,6 +14,7 @@ from .snapshots import TaskAccess, task_router
 from .sessions import SessionLab, session_router
 from .impact_api import ImpactAccess, impact_router
 from .admissions_api import DraftAccess, draft_router
+from .campaign_api import CampaignAccess, campaign_router
 from .learning_api import LearningAccess, learning_router
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -21,16 +22,18 @@ WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
 def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | None = None,
                impact: ImpactAccess | None = None, drafts: DraftAccess | None = None,
-               learning: LearningAccess | None = None) -> FastAPI:
+               learning: LearningAccess | None = None, campaign: CampaignAccess | None = None) -> FastAPI:
     if os.getenv("APP858_ENV") not in {"local", "test"}:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
-    if any(x is not None for x in (task_access, sessions, impact, learning, drafts)):
+    if any(x is not None for x in (task_access, sessions, impact, learning, drafts, campaign)):
         if os.getenv("APP858_ENV") != "test":
             raise RuntimeError("task rehearsal is test-only")
+    if campaign is not None:
+        app.include_router(campaign_router(campaign))
     if drafts is not None:
         app.include_router(draft_router(drafts))
     if learning is not None:
@@ -70,7 +73,7 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
     @app.get("/api/v1/health/ready")
     def ready(request: Request):
-        configured = {"drafts": drafts, "learning": learning, "impact": impact}
+        configured = {"campaign": campaign, "drafts": drafts, "learning": learning, "impact": impact}
         versions = {name: access.revision() for name, access in configured.items() if access is not None}
         if versions and None not in versions.values() and len(set(versions.values())) == 1:
             return {"status": "ready", "service": next(iter(versions)), "revision": next(iter(versions.values()))}
@@ -95,6 +98,8 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
         async def index():
             return FileResponse(WEB_DIST / "index.html")
 
+        if campaign is not None:
+            app.add_api_route("/campaign-lab", index, methods=["GET"])
         if sessions is not None:
             app.add_api_route("/session-lab", index, methods=["GET"])
         if learning is not None:

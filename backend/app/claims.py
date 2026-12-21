@@ -28,7 +28,7 @@ class AcceptedTask:
     basis: frozenset[GrantBasis]
 
 
-def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, read_only=False, admissions=False) -> bool:
+def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, read_only=False, admissions=False, transcription=False) -> bool:
     if not conn.in_transaction() or conn.get_isolation_level() != "READ COMMITTED":
         raise RuntimeError("a READ COMMITTED transaction is required")
     if conn.connection.driver_connection.autocommit:
@@ -40,6 +40,10 @@ def lock_authorized(conn: Connection, task: AcceptedTask, recovery: UUID, *, rea
         return False
 
     action, purpose = ("prepare_draft", "admissions") if admissions else ("verify_input", "rehearsal")
+    if transcription:
+        if admissions:
+            return False
+        action, purpose = "transcribe", "processing"
     params = {**vars(task), "action": action, "purpose": purpose, "scopes": list(scope_ids), "recovery": recovery}
     # Revocation must take conflicting locks in the same order, including the
     # parent grant before appending a grant_revocation.

@@ -21,6 +21,12 @@ PROJECTS = {
     "06": ("AI 私教", "引用问答、分层提示与复练"),
 }
 
+# Operator-reported console setting. Never a quota check or permission to issue requests.
+FREE_STOP_REPORTED = frozenset({
+    "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
+    "kimi-k3.1-pro", "glm-5.4", "qwen4-max",
+})
+
 # 04 is the single model gateway, and covers the entire catalog.
 CAPABILITIES = {
     "chat": Capability("文本", CHAT, tuple(PROJECTS), "首批"),
@@ -33,6 +39,8 @@ CAPABILITIES = {
     "tts": Capability("语音朗读", MEDIA["tts"], ("02", "04", "06"), "媒体"),
     "image": Capability("生图", "qwen-image-max", ("01", "02", "04"), "可选"),
     "video": Capability("视频生成", "Wan（型号待定）", ("01", "02", "04"), "可选"),
+    **{f"candidate/{model}": Capability("候选", model, tuple(PROJECTS), "可选")
+       for model in sorted(FREE_STOP_REPORTED - set(MEDIA.values()))},
     "search": Capability("联网检索", "模型工具（待评审）", ("01", "04"), "可选"),
 }
 

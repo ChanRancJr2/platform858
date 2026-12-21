@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { SessionLab } from "./SessionLab";
+import { Campaign } from "./Campaign";
 import { LearningReport } from "./LearningReport";
 
 const endpoints = { live: "进程存活", ready: "业务就绪" };
@@ -88,6 +89,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
+  location.pathname === "/campaign-lab" ? <Campaign/> :
   location.pathname === "/learning-lab" ? <LearningReport/> :
   location.pathname === "/session-lab" ? <SessionLab/> : <App/>
 );

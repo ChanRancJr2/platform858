@@ -26,9 +26,9 @@ class DraftAccess:
                 conn.execute(text("SET LOCAL statement_timeout='2s'"))
                 return conn.scalar(text("""
                     SELECT version_num FROM public.platform858_revision
-                    WHERE (NOT :gateway OR (version_num='0007' AND
+                    WHERE (NOT :gateway OR (version_num IN ('0007','0008') AND
                           has_table_privilege(to_regclass('p032_v1.candidate_handoff'),'SELECT')))
-                      AND version_num IN ('0005','0006','0007') AND (NOT :indexed OR version_num IN ('0006','0007'))
+                      AND version_num IN ('0005','0006','0007','0008') AND (NOT :indexed OR version_num IN ('0006','0007','0008'))
                       AND NOT EXISTS (
                         SELECT 1 FROM unnest(ARRAY[
                             'web_session','account','identity_scope','identity_decision','task',
@@ -50,7 +50,7 @@ def _read(conn, access, rid, token):
     conn.execute(text("SET LOCAL lock_timeout='2s'"))
     conn.execute(text("SET LOCAL statement_timeout='4s'"))
     hidden = HTTPException(404, "not visible")
-    if brief.index and conn.scalar(text("SELECT version_num FROM public.platform858_revision")) not in ("0006","0007"):
+    if brief.index and conn.scalar(text("SELECT version_num FROM public.platform858_revision")) not in ("0006","0007","0008"):
         raise HTTPException(503, "unavailable")
     session = conn.execute(text("""
         SELECT s.id,s.account_id FROM p032_v1.web_session s

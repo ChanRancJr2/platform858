@@ -33,8 +33,10 @@ def evidence(conn, org, proof, subject, kind):
 
 
 def seal_draft(conn, *, org, purpose, audience, draft, target, manifest, checked, expected_count,
-               uses: tuple[Adoption, ...]):
+               uses: tuple[Adoption, ...], media=None):
     """Caller supplies an approved, complete manifest. No mutation of an existing target."""
+    if (draft is None) == (media is None):
+        raise InvalidRecord("exactly one draft or media version")
     if not conn.in_transaction() or not uses:
         raise InvalidRecord("requires a transaction and a nonempty manifest")
     if len(uses) != expected_count or len({item.id for item in uses}) != expected_count:
@@ -47,7 +49,15 @@ def seal_draft(conn, *, org, purpose, audience, draft, target, manifest, checked
     with conn.begin_nested():
         evidence(conn, org, manifest, target, "use_manifest")
         evidence(conn, org, checked, target, "use_check")
-        if not conn.scalar(text("""
+        if media is not None and not conn.scalar(text("""
+            SELECT 1 FROM p032_v1.media_version m
+            JOIN p032_v1.version_ref r ON r.id=m.production_ref
+            JOIN p032_v1.asset_version v ON v.id=m.output_ref
+            JOIN p032_v1.asset a ON a.id=v.asset_id
+            WHERE m.id=:media AND r.org_id=:org AND a.org_id=:org
+        """), dict(media=media, org=org)):
+            raise InvalidRecord("wrong media")
+        if draft is not None and not conn.scalar(text("""
             SELECT 1 FROM p032_v1.draft_version d
             JOIN p032_v1.version_ref b ON b.id=d.body_ref
             WHERE d.id=:draft AND b.org_id=:org
@@ -60,9 +70,9 @@ def seal_draft(conn, *, org, purpose, audience, draft, target, manifest, checked
                     or item.scope.audience != audience or current(conn, item.scope) != item.permit):
                 raise InvalidRecord("inactive permission")
         conn.execute(text("""
-            INSERT INTO p032_v1.use_target (id,draft_version_id,manifest_ref,expected_count)
-            VALUES (:target,:draft,:manifest,:count)
-        """), dict(target=target, draft=draft, manifest=manifest, count=expected_count))
+            INSERT INTO p032_v1.use_target (id,draft_version_id,media_version_id,manifest_ref,expected_count)
+            VALUES (:target,:draft,:media,:manifest,:count)
+        """), dict(target=target, draft=draft, media=media, manifest=manifest, count=expected_count))
         for item in ordered:
             evidence(conn, org, item.proof, item.id, "actual_use")
             values = dict(id=item.id, target=target, slot=item.slot, pos=item.pos,

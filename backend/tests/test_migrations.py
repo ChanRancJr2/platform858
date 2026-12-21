@@ -213,10 +213,19 @@ def test_pgvector_schema():
 
 
 def test_call_schema():
-    up, stmts = render(command.upgrade, "head")
+    up, stmts = render(command.upgrade, "0007")
     check_dependencies(stmts, expected=169)
     assert "ux_one_outcome" in up
     down, _ = render(command.downgrade, "0007:0006")
     restore, _ = render(command.upgrade, "0006:0007", "restore=held")
     assert down.count("SET SCHEMA p06_calls_held") == 11
     assert restore.count("SET SCHEMA p032_v1") == 11
+
+
+def test_campaign_schema():
+    _, stmts = render(command.upgrade, "head")
+    check_dependencies(stmts, expected=214)
+    down, _ = render(command.downgrade, "0008:0007")
+    restore, _ = render(command.upgrade, "0007:0008", "restore=held")
+    assert down.count("SET SCHEMA p07_campaign_held") == 14
+    assert restore.count("SET SCHEMA p032_v1") == 14

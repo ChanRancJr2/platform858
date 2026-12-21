@@ -112,3 +112,15 @@ def test_stop_after_one_failure(panel, monkeypatch):
     monkeypatch.setattr(probe, "run_once", send)
     assert panel.verify_remaining(panel.pending(), confirmed=True) == "check_original"
     assert calls == ["chat"]
+
+
+def test_reported_free_stop_does_not_open_a_batch():
+    expected = {"deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214",
+                "kimi-k3.1-pro", "glm-5.4", "qwen4-max"}
+    assert catalog.FREE_STOP_REPORTED == expected
+    for project in catalog.PROJECTS:
+        models = {catalog.CAPABILITIES[k].model for k in catalog.for_project(project)}
+        assert expected - {"qwen4-max"} <= models
+    assert catalog.CAPABILITIES["vision"].model == "qwen4-max"
+    assert not expected.intersection(probe.MODELS.values())
+    assert not any(k.startswith("candidate/") for k in catalog.MEDIA)
