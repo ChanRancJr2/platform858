@@ -12,6 +12,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import campaign, course_jobs, editorial, enrollment, sourcing
+from . import studio as production
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
 from .media_review import convolution, parse_vtt
@@ -72,8 +73,22 @@ class Desk:
     origin: str = ""
     notices: tuple[MediaNotice, ...] = ()
     sources: dict[UUID, sourcing.Packet] = field(default_factory=dict)
+    studio: production.Studio | None = None
 
     def __post_init__(self):
+        if self.studio:
+            if not self.sources or not self.studio.tracks:
+                raise ValueError("incomplete production configuration")
+            for slot in self.slots.values():
+                refs = self.studio.dependencies.get(slot.work)
+                if (
+                    refs is None
+                    or not set(refs) <= self.studio.tracks.keys()
+                    or slot.trial not in self.studio.recipes
+                    or any(v.output for v in slot.releases.values())
+                    and not refs
+                ):
+                    raise ValueError("incomplete production sources")
         if self.sources:
             for slot in self.slots.values():
                 if (
@@ -399,7 +414,7 @@ def submit(c, desk, actor, slot, row, data):
     digest = release.digest if video else fingerprint(final_body)
     args = {
         "org": desk.org,
-        "trial": slot.trial,
+        "trial": production.gate(c, desk, slot),
         "work": slot.work,
         "media": None,
         "rev": row["revision"],
@@ -422,7 +437,10 @@ def submit(c, desk, actor, slot, row, data):
     if release.video is not None:
         require(sha256(release.video).hexdigest() == digest)
     args["final"] = document(c, desk, slot.work, "final", row["revision"], final_body, digest)
-    if video:
+    registered = production.approved_return(c, desk, slot, row, release) if video else None
+    if registered:
+        args["media"] = registered
+    elif video:
         media = uuid4()
         args.update(
             product=uuid4(),
@@ -506,6 +524,14 @@ def command(c, desk, actor, slot, label, action, body):
     sid = row["submission"]
     require(sid and sid == body["submission"] and row["edition"] == body["edition"])
     reviewer = campaign.Operator(desk.org, actor.person, actor.role, frozenset([sid]), desk.environment)
+    if desk.studio and (action == "deliveries" or (action == "reviews" and body["accepted"])):
+        active = production.gate(c, desk, slot)
+        require(
+            c.scalar(
+                text("SELECT 1 FROM edition WHERE id=:id AND trial_id=:trial"),
+                {"id": row["edition"], "trial": active},
+            )
+        )
     if action == "reviews":
         require(row["state"] == "review")
         yes = body["accepted"]

@@ -98,12 +98,19 @@ def release(c, d):
     insert(c, "INSERT INTO applicability VALUES(:audience,:org,'course',gen_random_uuid())", d)
 
 
-def make_job(c, t, d, length):
-    version = asset(c, d, length, f"source-{length}")
+def make_job(c, t, d, length, *, checksum=None):
+    version = asset(c, d, length, checksum or f"source-{length}")
     scope, auth = permit(c, d, version, "processing")
     task = replace(t, task=uuid4(), step=uuid4(), grant=uuid4(), issued_ref=uuid4(), input_id=uuid4())
     job = jobs.Job(task, scope, auth)
-    args = dict(d, **vars(task), inventory=uuid4(), ceiling=uuid4(), hash=job.inventory)
+    args = dict(
+        d,
+        **vars(task),
+        inventory=uuid4(),
+        ceiling=uuid4(),
+        hash=job.inventory,
+        scopes=[b.scope_id for b in task.basis],
+    )
     for sql in [
         """INSERT INTO version_ref VALUES
         (:inventory,:org,'04','inventory',gen_random_uuid(),1,:source,gen_random_uuid(),:hash,now()),
@@ -116,7 +123,7 @@ def make_job(c, t, d, length):
         "INSERT INTO task VALUES(:task,'04',:input_id,:grant,NULL,'queued',1,now())",
         "INSERT INTO task_step VALUES(:step,:task,'transcribe')",
         """INSERT INTO grant_identity SELECT :grant,:account,:person,id,kind,account_id,1
-            FROM identity_scope WHERE person_id=:person""",
+            FROM identity_scope WHERE person_id=:person AND id=ANY(:scopes)""",
     ]:
         insert(c, sql, args)
     return job

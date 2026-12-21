@@ -30,7 +30,7 @@ type Intake = {
   case:string; published:boolean; consultation:string; enrolled:boolean; attributed:boolean;
   vouchers:{number:string; cents:number; paid:boolean; report:string; when:string}[]; people:number; net:number;
 };
-type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]};
+type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake; sources?:Card[]; studio?:boolean};
 type Send = (path:string,body:object)=>void;
 const pendingKey = "858.workflow.pending";
 const api = "/api/v1/";
@@ -291,7 +291,7 @@ export function Workflow(){
     <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
     <main className="wf-wrap" aria-busy={busy}>
       <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
-        <div className="wf-links">{desk&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
+        <div className="wf-links">{desk?.studio&&<a href="/studio-lab">多模态制作</a>}{desk&&!desk.intake&&!desk.sources&&<a href="/workbench-lab">统一工作台</a>}
         <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button></div>
       </div>
       <div role="status">{notice}</div>

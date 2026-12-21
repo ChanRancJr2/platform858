@@ -36,6 +36,7 @@ from sqlalchemy import text
 from tests.course_gallery import ARTICLES
 from tests.course_lab import CUTS
 from tests.course_sources import ROOT
+from tests.course_windows import COURSES
 from vector_lab import database, vectors
 
 
@@ -271,7 +272,7 @@ def setup(desk_db, sample, file, request):
         notices = ()
         editor_role = d["role_key"]
         if getattr(request, "param", None) == "batch":
-            job = make_job(c, task, d, 2700)
+            job = make_job(c, task, d, 2700, checksum=COURSES["V-02"])
             step = course_jobs.start(c, job, d["recovery"], 1)
             assert course_jobs.record(c, job, d["recovery"], step, "failed", "simulated-failure")
             notices = (MediaNotice("V-02", job, d["recovery"]),) * 2

@@ -7,6 +7,8 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -37,6 +39,14 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
             raise RuntimeError("task rehearsal is test-only")
     if desk is not None:
         app.include_router(desk_router(desk))
+
+        @app.exception_handler(RequestValidationError)
+        async def safe_validation(request: Request, exc: RequestValidationError):
+            # Never echo an uploaded clip or editor's personal notes in validation diagnostics.
+            if request.url.path.startswith("/api/v1/studio/"):
+                return JSONResponse({"detail": "invalid production request"}, status_code=422)
+            return await request_validation_exception_handler(request, exc)
+
     if campaign is not None:
         app.include_router(campaign_router(campaign))
     if drafts is not None:
@@ -105,6 +115,8 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
         if desk is not None:
             app.add_api_route("/workflow-lab", index, methods=["GET"])
+            if desk.studio:
+                app.add_api_route("/studio-lab", index, methods=["GET"])
             app.add_api_route("/workbench-lab", index, methods=["GET"])
         if campaign is not None:
             app.add_api_route("/campaign-lab", index, methods=["GET"])

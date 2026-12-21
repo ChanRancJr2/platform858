@@ -14,11 +14,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import desk as flow
-from . import sourcing, workbench
+from . import sourcing, studio, workbench
 from .campaign import Operator
 from .group_access import authorize_group
 from .impact import InvalidRecord
 from .materials import DecisionConflict, current
+from .preview import mp4
 from .snapshots import COOKIE
 
 Key = Annotated[UUID, Header(alias="Idempotency-Key")]
@@ -143,7 +144,7 @@ def by_work(desk, work):
     return next(((key, s) for key, s in desk.slots.items() if s.work == work), (None, None))
 
 
-def previous(c, desk, actor, key, digest=None):
+def previous(c, desk, actor, account, key, digest=None):
     row = (
         c.execute(
             text("""SELECT o.request_digest,r.* FROM operation o
@@ -177,7 +178,11 @@ def previous(c, desk, actor, key, digest=None):
             p = desk.sources.get(service.subject_id)
             allow(p and p.scope.org == actor.org and current(c, p.internal()) == p.processing)
         else:
-            allow(False)
+            allow(
+                studio.receipt_allowed(
+                    c, desk, actor, account, service.subject_id, service.action, service.resource_id
+                )
+            )
         if digest and digest != service.request_digest:
             raise HTTPException(422, "key conflict")
         return {k: service[k] for k in ("operation_id", "resource_id", "action", "revision", "state")}
@@ -316,7 +321,12 @@ def router(desk: flow.Desk):
                     "intake": flow.intake_state(c, desk, actor),
                 }
             allow(actor.role in ("editor", "reviewer"))
-            return {"role": actor.role, "csrf": csrf, "items": flow.catalog(c, desk, actor)}
+            return {
+                "role": actor.role,
+                "csrf": csrf,
+                "items": flow.catalog(c, desk, actor),
+                "studio": bool(desk.studio and actor.role == "editor"),
+            }
 
     @api.get("/works/{work}/preview/{draft}")
     def preview(request: Request, work: UUID, draft: UUID):
@@ -327,9 +337,7 @@ def router(desk: flow.Desk):
             allow(row.get("draft") == draft and flow.visible(c, slot))
             release = slot.releases[row["content"]["release"]]
             allow(release.video and sha256(release.video).hexdigest() == release.digest)
-            return Response(
-                release.video, media_type="video/mp4", headers={"Cross-Origin-Resource-Policy": "same-origin"}
-            )
+            return mp4(request, release.video)
 
     @api.get("/works/{work}/suggestions/{suggestion}")
     def suggestion(request: Request, work: UUID, suggestion: UUID):
@@ -345,12 +353,12 @@ def router(desk: flow.Desk):
     @api.get("/operations/current")
     def lookup(request: Request, key: Key):
         with session(request) as (c, actor, _, _account):
-            row = previous(c, desk, actor, flow.fingerprint(str(key)))
+            row = previous(c, desk, actor, _account, flow.fingerprint(str(key)))
             allow(row)
             return dict(row, replayed=True, request_id=request.state.request_id)
 
     def write(request, key, action, model, work=None, **extra):
-        with session(request) as (c, actor, _, _account):
+        with session(request) as (c, actor, _, account):
             allow(actor.role == ROLES[action])
             data = dict(model.model_dump(), **extra)
             case = data.get("case")
@@ -370,7 +378,7 @@ def router(desk: flow.Desk):
             digest = flow.fingerprint(
                 [action, str(work), model.model_dump(mode="json"), {k: str(v) for k, v in extra.items()}]
             )
-            item = previous(c, desk, actor, k, digest)
+            item = previous(c, desk, actor, account, k, digest)
             replayed = item is not None
             if not replayed:
                 note = data.get("number")
@@ -390,12 +398,17 @@ def router(desk: flow.Desk):
             actor.check(c, role, subject)
             k = flow.fingerprint(str(key))
             digest = flow.fingerprint([action, str(subject), model.model_dump(mode="json")])
-            item = previous(c, desk, actor, k, digest)
+            item = previous(c, desk, actor, account, k, digest)
             replayed = item is not None
             if not replayed:
                 result = callback(c, actor, model.model_dump(), account)
                 item = record(c, desk, actor, k, digest, action, None, None, result, None, subject=subject)
             return dict(item, replayed=replayed, request_id=request.state.request_id)
+
+    if desk.studio:
+        from .studio_api import mount
+
+        mount(api, desk, session, service)
 
     @api.post("/sources/{version}/{lane}")
     def source_review(
