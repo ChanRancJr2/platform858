@@ -1,0 +1,275 @@
+import {useEffect, useRef, useState, type FormEvent} from "react";
+import "./workflow.css";
+
+const phases: Record<string,string> = {
+  new:"待简报",brief:"待制作",draft:"草稿",review:"待审",signed:"已签认",returned:"已退修",
+  unknown:"待查证",confirmed:"已确认交付",blocked:"素材受限",mismatch:"回执不匹配",
+  enrolled:"已报名",attributed:"已归因",consulted:"已登记咨询",registered:"已登记凭据",
+  accept:"已核款",reuse:"原凭据已核款",conflict:"凭据冲突待复核",
+};
+const roles: Record<string,string> = {editor:"内容编辑",reviewer:"运营审批",admissions:"招生顾问",cashier:"核款专员"};
+const channels:Record<string,string> = {XHS:"小红书",DY:"抖音",WX:"微信公众号",ZH:"知乎",BL:"哔哩哔哩"};
+const channelName=(w:Item)=>channels[w.label.split("-")[0]];
+const isVideo=(w:Item)=>/^(DY|BL)-/.test(w.label);
+type Chart={a:number;b:number;points:[number,number][]};
+const fields = {title:"标题",copy:"正文",action:"行动引导"};
+type Copy = Record<keyof typeof fields | "release",string> & {subtitle?:string};
+type Item = {
+  label:string; work:string; revision:number; state:string; channel:string; draft:string|null;
+  content?:Copy; initial?:Copy; own:boolean; complete:boolean;
+  submission:string; approval:string; edition:string; delivery:string; simulated:string;
+  brief?:{audience:string; question:string; goal:string; stage:string};
+  note?:string; history:{revision:number; state:string; note?:string; recorded_at:string}[];
+  releases:Record<string,{label:string; complete:boolean; playable:boolean;aspect:string;charts:Chart[];subtitle?:string}>;
+};
+type Intake = {
+  case:string; published:boolean; consultation:string; enrolled:boolean; attributed:boolean;
+  vouchers:{number:string; cents:number; paid:boolean; report:string; when:string}[]; people:number; net:number;
+};
+type Desk = {role:string; csrf:string; items:Item[]; intake?:Intake};
+type Send = (path:string,body:object)=>void;
+const pendingKey = "858.workflow.pending";
+const api = "/api/v1/";
+const currency = (cents:number)=>"¥"+(cents/100).toFixed(2);
+function input(form:HTMLFormElement){
+  const data:Record<string,string>={};
+  new FormData(form).forEach((v,k)=>{data[k]=String(v)});
+  return data;
+}
+
+function Brief({item,send}:{item:Item;send:Send}){
+  return <form onSubmit={e=>{e.preventDefault();send("briefs",{slot:item.label,expected_revision:0,...input(e.currentTarget)})}}>
+    <h3>营销简报</h3>
+    <div className="wf-pair">
+      <label>目标受众<input name="audience" maxLength={180} required defaultValue="858 信号与系统考生"/></label>
+      <label>备考阶段<input name="stage" maxLength={180} required defaultValue="强化复习"/></label>
+    </div>
+    <label>学习困惑<input name="question" maxLength={180} required defaultValue="矩形脉冲卷积什么时候出现平顶？"/></label>
+    <label>行动目标<input name="goal" maxLength={180} required defaultValue="私信咨询卷积画图方法"/></label>
+    <button className="wf-primary">建立简报</button>
+  </form>;
+}
+
+function Editor({item,send}:{item:Item;send:Send}){
+  const base=item.content??item.initial!;
+  const path="works/"+item.work+"/";
+  const current={expected_revision:item.revision,channel:item.channel,draft:item.draft};
+  const [dirty,setDirty]=useState(false);
+  const subtitleChanged=base.subtitle!==item.releases[base.release].subtitle&&!!base.subtitle;
+  function patch(form:HTMLFormElement){
+    const values=input(form);
+    return Object.fromEntries(Object.entries(values).filter(([k,v])=>!item.content||base[k as keyof Copy]!==v));
+  }
+  return <form onChange={e=>setDirty(Object.keys(patch(e.currentTarget)).length>0)}
+      onSubmit={e=>{e.preventDefault();send(path+"drafts",{...current,patch:patch(e.currentTarget)})}}>
+    <h3>{item.state==="returned"?"修订稿件":"编辑稿件"}</h3>
+    <label>授权取材<select name="release" defaultValue={base.release}>
+      {Object.entries(item.releases).map(([id,v])=><option key={id} value={id}>{v.label}</option>)}
+    </select></label>
+    {Object.entries(fields).map(([key,title])=><label key={key}>{title}
+      {key==="copy"?<textarea rows={isVideo(item)?2:9} maxLength={5000} name={key} required defaultValue={base.copy}/>:
+        <input name={key} maxLength={5000} required defaultValue={base[key as keyof Copy]}/>}
+    </label>)}
+    {base.subtitle&&<label>字幕稿 · WebVTT<textarea rows={7} name="subtitle" required maxLength={5000}
+      defaultValue={base.subtitle}/></label>}
+    {subtitleChanged&&<p className="wf-warn">字幕已变更，当前预览仍为原成片。需重新合成并核验，或恢复当前片的字幕后再送审。</p>}
+    {item.state==="signed"&&<p className="wf-warn">改稿将使原签认失效，需要重新送审。</p>}
+    <div className="wf-actions">
+      <button className="wf-primary" disabled={!!item.content&&!dirty}>{item.content?"保存新版":"保存草稿"}</button>
+      {item.state==="draft"&&<button type="button" disabled={dirty||subtitleChanged}
+        onClick={()=>send(path+"submissions",current)}>提交审核</button>}
+    </div>
+  </form>;
+}
+
+function Review({item,send}:{item:Item;send:Send}){
+  const path="works/"+item.work+"/";
+  const version={channel:item.channel,expected_revision:item.revision,submission:item.submission,edition:item.edition};
+  function decide(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const button=(e.nativeEvent as SubmitEvent).submitter;
+    if(button instanceof HTMLButtonElement)send(path+"reviews",{...version,...input(e.currentTarget),accepted:button.value==="yes"});
+  }
+  if(item.own)return <p className="wf-warn">你参与了制作，请交由另一人审核。</p>;
+  if(item.state==="review")return <form onSubmit={decide}>
+    <h3>审定意见</h3>
+    {!item.complete&&<p className="wf-warn">当前片段缺少等宽条件，仅可退修。</p>}
+    <div className="wf-pair">
+      <label>位置<input required maxLength={180} name="position" placeholder="页码或时间码"/></label>
+      <label>依据<input required maxLength={180} name="reason" placeholder="说明核对结果或修改要求"/></label>
+    </div>
+    <div className="wf-actions">
+      <button value="no">退回修改</button>
+      <button className="wf-primary" value="yes" disabled={!item.complete}>签认此版</button>
+    </div>
+  </form>;
+  if(item.state==="signed")return <button className="wf-primary" onClick={()=>send(path+"deliveries",
+    {...version,approval:item.approval})}>发起模拟交付</button>;
+  if(item.state==="unknown")return <div><p className="wf-warn">交付已受理。查证原回执前，请勿重发。</p>
+    <button className="wf-primary" disabled={!item.simulated} onClick={()=>send("deliveries/"+item.delivery+"/checks",
+      {...version,work:item.work,evidence:item.simulated})}>查证原回执</button></div>;
+  return null;
+}
+
+function Diagram({value:{a,b,points}}:{value:Chart}){
+  const sx=300/(a+b),sy=100/Math.min(a,b);
+  const title="宽 "+a+" 和 "+b+" 的单位高度矩形卷积";
+  return <figure><svg viewBox="0 0 360 164" role="img" aria-label={title}>
+    <path d="M28 8V124H347" fill="none" stroke="#96acbc" strokeWidth="1.5"/>
+    <polyline points={points.map(([t,y])=>[28+sx*t,124-sy*y].join(",")).join(" ")}
+      fill="none" stroke="#07776a" strokeWidth="3"/>
+    <g textAnchor="middle" fill="#26455c" fontSize="14">
+      {points.map(([t])=><text x={28+t*sx} y="146" key={t}>{t}</text>)}
+      <text x="12" y="29">{Math.min(a,b)}</text><text x="346" y="139">t</text>
+    </g>
+  </svg><figcaption>{title} · 均从零开始</figcaption></figure>;
+}
+
+function Work({item:w,role,send}:{item:Item;role:string;send:Send}){
+  const edit=role==="editor";
+  const writing=edit&&["brief","draft","returned","signed"].includes(w.state);
+  const release=w.content&&w.releases[w.content.release];
+  return <>
+    <div className="wf-heading"><h2>{w.label} · {channelName(w)}{isVideo(w)?"视频":"图文"}</h2>
+      <span>{w.revision?"V"+w.revision+" · ":""}{phases[w.state]}</span></div>
+    {w.state==="blocked"?<p>当前素材许可已变更，请重新核准取材范围。</p>:
+    w.state==="new"?edit?<Brief item={w} send={send}/>:<p>等待编辑建立简报。</p>:<>
+      {w.brief&&<div className="wf-brief"><b>{w.brief.question}</b>
+        <p>{w.brief.audience} · {w.brief.stage}　→　{w.brief.goal}</p></div>}
+      {w.note&&<p className={w.state==="returned"?"wf-warn":"wf-note"}>审定记录　{w.note}</p>}
+      {release&&w.content&&<div className="wf-preview">
+        {release.playable&&<video className={release.aspect==="16:9"?"wf-wide":""} key={w.draft} aria-label="当前稿视频" controls playsInline preload="metadata"
+          src={api+"works/"+w.work+"/preview/"+w.draft}/>}
+        <div><b>当前稿来源</b><p>{release.label}</p>
+        {isVideo(w)&&!release.playable&&<p>合成元数据演练，未装载视频文件。</p>}
+        {!writing&&w.content.subtitle&&<details><summary>查对字幕与时间轴</summary><p className="wf-copy">{w.content.subtitle}</p></details>}
+        {!writing&&<><h3>{w.content.title}</h3>{release.charts.length>0&&w.content.copy.split(/\n\n/).length===release.charts.length?
+            w.content.copy.split(/\n\n/).map((part,i)=><div className="wf-page" key={i}>
+              <p className="wf-copy">{part}</p><Diagram value={release.charts[i]}/></div>):
+            <p className="wf-copy">{w.content.copy}</p>}<p>{w.content.action}</p></>}
+        </div>
+      </div>}
+      {writing&&<Editor item={w} send={send}/>}
+      {!edit&&<Review item={w} send={send}/>}
+      <details><summary>流转记录 · {w.history.length}</summary>
+        {[...w.history].reverse().map((h,i)=><p key={i}><time>{new Date(h.recorded_at).toLocaleTimeString("zh-CN",{hour12:false})}</time>
+         　V{h.revision}　{phases[h.state]}　{h.note}</p>)}</details>
+    </>}
+  </>;
+}
+
+function Enrollment({row,send,role}:{row:Intake;send:Send;role:string}){
+  const info={case:row.case,consultation:row.consultation};
+  return <section className="wf-panel">
+    <div className="wf-heading"><h2>M01 · 课程报名</h2><span>{row.enrolled?"已报名":"未报名"}</span></div>
+    <div className="wf-brief"><b>{row.attributed?"归因作品 · XHS-A":"归因待核"}</b>
+      <p>已核净额 {currency(row.net)}　·　缴费人数 {row.people}</p></div>
+    {role==="admissions"?<>
+      <h3>咨询跟进</h3>
+      <p>{!row.published?"等待 XHS-A 查证交付。":row.consultation?"私信和微信已关联同一条咨询。":"已收到私信和微信两条模拟接触，核对后合并到 M01。"}</p>
+      <div className="wf-actions">
+        {!row.consultation?<button className="wf-primary" disabled={!row.published}
+          onClick={()=>send("consultations",{case:row.case})}>登记人工咨询</button>:<>
+          {!row.enrolled&&<button className="wf-primary" onClick={()=>send("enrollments",info)}>确认报名</button>}
+          {!row.attributed&&<button onClick={()=>send("attributions",info)}>确认归因至 XHS-A</button>}
+        </>}
+      </div>
+    </>:<>
+      <h3>分期凭据</h3><p>仅核实后计入净额。重复凭据沿用原账。</p>
+      {row.vouchers.map(v=><div className="wf-voucher" key={v.number}>
+        <div><b>{v.number}　{currency(v.cents)}</b><p>{new Date(v.when).toLocaleDateString("zh-CN")} · {v.paid?"已核款":v.report?"待核款":"待登记"}</p></div>
+        <button className={v.paid?"":"wf-primary"} onClick={()=>send(v.report?"payments/"+v.report+"/checks":"payments",
+          {case:row.case,number:v.number,cents:v.cents})}>{v.paid?"复核原凭据":v.report?"核实收款":"登记凭据"}</button>
+      </div>)}
+    </>}
+  </section>;
+}
+
+export function Workflow(){
+  const [desk,setDesk]=useState<Desk>();
+  const [selected,select]=useState("");
+  const [busy,setBusy]=useState(true);
+  const [notice,setNotice]=useState("");
+  const [pending,setPending]=useState(!!sessionStorage.getItem(pendingKey));
+  const locked=useRef(false);
+  async function load(message=""){
+    const key=sessionStorage.getItem(pendingKey);
+    if(key){
+      const original=await fetch(api+"operations/current",{headers:{"Idempotency-Key":key},cache:"no-store",signal:AbortSignal.timeout(6000)});
+      if(original.ok){
+        const result=await original.json();
+        if(result.operation_id){
+          message="已找回原操作 · "+phases[result.state];
+          sessionStorage.removeItem(pendingKey);
+          setPending(false);
+        }
+      }else{
+        message="原结果尚未查明。请核实账号和记录后再查，系统不会自动重发。";
+      }
+    }
+    const res=await fetch(api+"works",{cache:"no-store",signal:AbortSignal.timeout(6000)});
+    if(!res.ok){
+      setDesk(undefined);
+      setNotice([401,404].includes(res.status)?"当前账号无法查看工作台":"服务暂不可用，请稍后刷新。");
+      return;
+    }
+    const next:Desk=await res.json();
+    setDesk(next);
+    setNotice(message);
+  }
+  async function run(task:()=>Promise<void>){
+    if(locked.current)return;
+    locked.current=true;
+    setBusy(true);
+    try{await task()}catch{
+      setDesk(undefined);
+      setNotice(sessionStorage.getItem(pendingKey)?"响应中断，请查原操作。":"连接中断，请重新读取。");
+    }finally{setBusy(false);locked.current=false}
+  }
+  const send:Send=(path,body)=>void run(async()=>{
+    if(!desk||sessionStorage.getItem(pendingKey))return;
+    const key=crypto.randomUUID();
+    sessionStorage.setItem(pendingKey,key);
+    setPending(true);
+    const response=await fetch(api+path,{method:"POST",redirect:"error",body:JSON.stringify(body),
+      headers:{"Content-Type":"application/json","X-CSRF-Token":desk.csrf,"Idempotency-Key":key},
+      signal:AbortSignal.timeout(9000)});
+    if(response.status>=500)throw new Error();
+    const result=await response.json();
+    if(response.ok&&!result.operation_id)throw new Error();
+    sessionStorage.removeItem(pendingKey);
+    setPending(false);
+    await load(response.ok?"操作已记录 · "+phases[result.state]:
+      response.status===409?"状态已变化或条件未满足，请核对当前版。":
+      response.status===422?"字段或操作号有误，请核对输入。":"操作被拒绝，请核对当前权限。");
+  });
+  useEffect(()=>{document.title="营销工作台 · 858";void run(()=>load())},[]);
+  const [todo,setTodo]=useState(false);
+  const visible=desk?.items.filter(w=>!todo||w.state!=="confirmed")??[];
+  const signed=desk?.items.filter(w=>["signed","unknown","confirmed"].includes(w.state)).length;
+  const published=desk?.items.filter(w=>w.state==="confirmed").length;
+  const current=visible.find(w=>w.label===selected)??visible[0];
+  return <div className="wf">
+    <header><div className="wf-wrap"><b>858 <span>信号与系统</span></b><small>隔离演练 · 合成数据</small></div></header>
+    <main className="wf-wrap" aria-busy={busy}>
+      <div className="wf-head"><div><h1>营销工作台</h1><p>{desk?roles[desk.role]+"　/　首次营销联调":"课程内容运营"}</p></div>
+        <button disabled={busy} onClick={()=>void run(()=>load())}>{busy?"处理中…":pending?"查原操作":"刷新进度"}</button>
+      </div>
+      <div role="status">{notice}</div>
+      {desk&&<fieldset disabled={busy||pending}>
+        {desk.intake?<Enrollment row={desk.intake} role={desk.role} send={send}/>:<div className="wf-layout">
+          <nav aria-label="计划作品"><h3>计划作品</h3>
+            <div className="wf-counts"><span>已签认 {signed} / {desk.items.length}</span>
+              <span>已确认交付 {published} / {desk.items.length}</span>
+              <button onClick={()=>setTodo(!todo)}>{todo?"显示全部":"只看未交付"}</button></div>
+            {visible.map(w=><button key={w.work} aria-pressed={w===current} onClick={()=>select(w.label)}>
+              <span><b>{w.label}</b>{channelName(w)} · {isVideo(w)?"视频":"图文"}</span>
+              <span>{phases[w.state]}</span></button>)}
+          </nav>
+          <section className="wf-panel">{current?<Work key={[current.work,current.revision,current.state,current.draft].join("/")}
+            item={current} role={desk.role} send={send}/>:<p>{todo?"暂无未交付作品。":"暂无分配作品。"}</p>}</section>
+        </div>}
+      </fieldset>}
+    </main>
+  </div>;
+}

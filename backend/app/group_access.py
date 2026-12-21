@@ -61,3 +61,4 @@ def authorize_group(conn, token, org, course, role, *, learner=None):
         dict(params, n=len(required)),
     ):
         raise HTTPException(404, "not visible")
+    return session

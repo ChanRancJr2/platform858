@@ -49,7 +49,7 @@ try {
             'tests/report_lab.py','tests/retrieval_lab.py')
     }
     if ($WithVector) {
-        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py','tests/generation_lab.py','tests/platform_lab.py','tests/campaign_lab.py')
+        Invoke-CheckedProcess $python @('-X','utf8','-m','pytest','--tb=short','-s','tests/vector_lab.py','tests/call_lab.py','tests/generation_lab.py','tests/platform_lab.py','tests/campaign_lab.py','tests/desk_lab.py')
     }
     if ($WithAgent) {
         Invoke-CheckedProcess (Get-Process -Id $PID).Path @('-NoProfile', '-File',

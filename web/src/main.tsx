@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { SessionLab } from "./SessionLab";
+import { Workflow } from "./Workflow";
 import { Campaign } from "./Campaign";
 import { LearningReport } from "./LearningReport";
 
@@ -89,6 +90,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(
+  location.pathname === "/workflow-lab" ? <Workflow/> :
   location.pathname === "/campaign-lab" ? <Campaign/> :
   location.pathname === "/learning-lab" ? <LearningReport/> :
   location.pathname === "/session-lab" ? <SessionLab/> : <App/>
