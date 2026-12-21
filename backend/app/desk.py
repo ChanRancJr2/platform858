@@ -12,6 +12,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import campaign, course_jobs, delivery_review, editorial, enrollment, sourcing
+from . import market as business
 from . import studio as production
 from .impact import Adoption, InvalidRecord, seal_draft
 from .materials import Permit, Scope, current
@@ -74,8 +75,20 @@ class Desk:
     notices: tuple[MediaNotice, ...] = ()
     sources: dict[UUID, sourcing.Packet] = field(default_factory=dict)
     studio: production.Studio | None = None
+    market: business.Market | None = None
 
     def __post_init__(self):
+        if self.market:
+            m = self.market
+            if (
+                not self.sources
+                or not m.batch
+                or set(m.publications) != set(self.slots)
+                or not m.first < m.after <= m.cutoff
+                or not all(p.tzinfo and p < m.cutoff for p in m.publications.values())
+                or any(not set(i.sources) <= self.slots.keys() for i in m.batch.values())
+            ):
+                raise ValueError("incomplete reception scope")
         if self.studio:
             if not self.sources or not self.studio.tracks:
                 raise ValueError("incomplete production configuration")
@@ -570,7 +583,7 @@ def command(c, desk, actor, slot, label, action, body):
                 text("""INSERT INTO evidence
                 SELECT gen_random_uuid(),:org,:env,'simulation','simulated_channel_receipt',d.id,
                   d.channel || '|' || (CASE WHEN :wrong THEN gen_random_uuid() ELSE d.edition_id END)::text
-                    || '|' || s.digest,CASE WHEN :missing THEN NULL ELSE clock_timestamp() END,
+                    || '|' || s.digest,CASE WHEN :missing THEN NULL ELSE coalesce(CAST(:published AS timestamptz),clock_timestamp()) END,
                   clock_timestamp()+:n*interval '1 microsecond'
                 FROM delivery d JOIN evidence s ON s.id=d.snapshot_ref WHERE d.id=:delivery"""),
                 {
@@ -580,6 +593,7 @@ def command(c, desk, actor, slot, label, action, body):
                     "n": i,
                     "wrong": scenario == "wrong_edition",
                     "missing": scenario == "undated",
+                    "published": desk.market.publications[label] if desk.market else None,
                 },
             )
         return delivery, rev, "unknown"

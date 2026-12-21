@@ -115,6 +115,9 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
 
         if desk is not None:
             app.add_api_route("/workflow-lab", index, methods=["GET"])
+            if desk.market:
+                app.add_api_route("/reception-lab", index, methods=["GET"])
+                app.add_api_route("/results-lab", index, methods=["GET"])
             if desk.sources:
                 app.add_api_route("/rights-lab", index, methods=["GET"])
             if desk.studio:

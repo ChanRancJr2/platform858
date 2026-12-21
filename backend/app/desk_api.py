@@ -183,6 +183,14 @@ def previous(c, desk, actor, account, key, digest=None):
         if service.action in ("facts", "file"):
             p = desk.sources.get(service.subject_id)
             allow(p and p.scope.org == actor.org and current(c, p.internal()) == p.processing)
+        elif service.action.startswith("results."):
+            from .results import permitted
+
+            allow(desk.market and permitted(desk, actor) and service.subject_id == desk.market.term)
+            if service.action == "results.export":
+                allow(desk.market.export_scope in actor.assigned)
+        elif service.action.startswith("reception."):
+            allow(desk.market and desk.market.by_case(service.subject_id)[1])
         elif service.action == "rights.stops":
             allow(rights.manages(c, desk, actor, service.subject_id))
         elif service.action in ("rights.verify", "rights.withdraw", "rights.receipts"):
@@ -326,6 +334,8 @@ def router(desk: flow.Desk):
                     "sources": sourcing.cards(c, desk, actor),
                     "rights": bool(desk.sources and actor.role == "manager"),
                 }
+            if desk.market and actor.role in ("admissions", "cashier", "coordinator", "analyst", "director"):
+                return {"role": actor.role, "csrf": csrf, "items": [], "reception": True}
             if actor.role in ("admissions", "cashier"):
                 allow(desk.intake.case in actor.assigned)
                 return {
@@ -335,11 +345,29 @@ def router(desk: flow.Desk):
                     "intake": flow.intake_state(c, desk, actor),
                 }
             allow(actor.role in ("editor", "reviewer"))
+            topic = None
+            if (
+                desk.market
+                and actor.role == "editor"
+                and {desk.market.term, desk.market.course} <= actor.assigned
+            ):
+                from .market import latest
+
+                selected = latest(c, desk, "topic_choice", desk.market.review)
+                if selected:
+                    topic = selected.body["direction"]
             return {
+                "topic": topic,
                 "role": actor.role,
                 "csrf": csrf,
                 "items": flow.catalog(c, desk, actor),
                 "studio": bool(desk.studio and actor.role == "editor"),
+                "results": bool(
+                    desk.market
+                    and actor.role == "editor"
+                    and desk.market.term in actor.assigned
+                    and desk.market.course in actor.assigned
+                ),
                 "rights": bool(desk.sources and actor.role == "reviewer"),
             }
 
@@ -386,7 +414,7 @@ def router(desk: flow.Desk):
                 label, slot = by_work(desk, work)
                 allow(slot)
             else:
-                allow(case == desk.intake.case)
+                allow(not desk.market and case == desk.intake.case)
             allow((work or case) in actor.assigned)
             actor.check(c, actor.role, work or case)
             k = flow.fingerprint(str(key))
@@ -421,6 +449,13 @@ def router(desk: flow.Desk):
                 result = callback(c, actor, model.model_dump(), account)
                 item = record(c, desk, actor, k, digest, action, None, None, result, None, subject=subject)
             return dict(item, replayed=replayed, request_id=request.state.request_id)
+
+    if desk.market:
+        from .market_api import mount as mount_market
+        from .results_api import mount as mount_results
+
+        mount_market(api, desk, session, service)
+        mount_results(api, desk, session, service)
 
     if desk.sources:
         from .rights_api import mount as mount_rights

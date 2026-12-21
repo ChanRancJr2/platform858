@@ -62,7 +62,7 @@ def confirm(c, actor, case, kind, proof_digest, *, sources=()):
     )
 
 
-def post(c, actor, case, namespace, number, cents, occurred, *, original=None):
+def post(c, actor, case, namespace, number, cents, occurred, *, original=None, report_id=None):
     """Immutable raw number, per-issuer serialization. Amounts in integer cents only."""
     actor.check(c, "cashier", case)
     if (
@@ -83,7 +83,7 @@ def post(c, actor, case, namespace, number, cents, occurred, *, original=None):
         original=original,
         direction="in" if original is None else "refund",
         occurred=occurred,
-        report=uuid4(),
+        report=report_id or uuid4(),
         voucher=uuid4(),
         decision=uuid4(),
     )

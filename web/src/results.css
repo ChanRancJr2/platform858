@@ -1,0 +1,40 @@
+.res-tabs,.res-version { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.res-tabs { margin-bottom:16px; }
+.res-tabs [aria-pressed=true] { background:var(--ink); color:#fff; border-color:var(--ink); }
+.res-version { justify-content:space-between; }
+.res-version label { width:min(100%,310px); }
+.res-version p,.res-line small { font-size:13px; color:#506579; }
+.res-metrics,.res-windows { display:grid; grid-template-columns:1.3fr repeat(3,1fr); margin:22px 0; gap:14px; }
+.res-windows { grid-template-columns:1fr 1fr; }
+.res-metrics>div,.res-windows>div { background:#f2f6f9; border-radius:12px; padding:20px; font-size:15px; min-width:0; }
+.res-metrics b { display:block; font-size:clamp(20px,2vw,28px); margin:10px 0; font-variant-numeric:tabular-nums; }
+.res-metrics span { font-size:13px; }
+.res-metrics .res-total { background:#0a6059; color:white; }
+.res-scroll { overflow:auto; }
+.res-scroll:focus-visible { outline:2px solid var(--teal); }
+.res table { font-size:15px; font-variant-numeric:tabular-nums; border-collapse:collapse; width:100%; white-space:nowrap; }
+.res caption { font-weight:700; text-align:left; padding:16px 0; }
+.res th,.res td { text-align:right; border-bottom:1px solid var(--line); padding:13px; }
+.res th:first-child { text-align:left; }
+.res thead { background:#f4f7fa; color:#40596e; }
+.res tfoot { background:#e1f4ee; color:#05564f; font-weight:700; }
+.res .wf-actions a { align-self:center; color:var(--teal); }
+.res-windows h3 { margin:0; }
+.res-windows b { display:block; margin-top:12px; color:var(--teal); }
+.res-line { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; padding:16px 0; border-bottom:1px solid var(--line); }
+.res-line b { color:var(--teal); }
+.res-line small { display:block; width:100%; line-height:1.8; }
+.res details section { padding-bottom:16px; }
+@media (max-width:840px) {
+  .res-metrics { grid-template-columns:1fr 1fr; }
+  .res .wf-heading,.res .wf-head { flex-wrap:wrap; }
+}
+@media (max-width:520px) {
+  .res-metrics,.res-windows { grid-template-columns:1fr; gap:8px; }
+  .res-metrics>div { padding:14px; }
+  .res-metrics b { margin:5px 0; }
+  .res th,.res td { padding:10px; }
+  .res .wf-panel { padding:16px; }
+  .res-tabs { gap:7px; }
+  .res button { padding-inline:11px; }
+}
