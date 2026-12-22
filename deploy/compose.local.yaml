@@ -1,0 +1,60 @@
+# Synthetic local delivery only. The host controller assigns a fresh name, credentials and release.
+x-app: &app
+  image: ${REHEARSAL_IMAGE:?verified local release required}
+  pull_policy: never
+  restart: "no"
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /run/rehearsal:rw,noexec,nosuid,nodev,size=32m,uid=10001,gid=10001,mode=0700
+    - /tmp:rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001,mode=0700
+  depends_on:
+    database:
+      condition: service_healthy
+  pids_limit: 96
+  cpus: 1.0
+  mem_limit: 384m
+  logging: &logs
+    driver: local
+    options:
+      max-size: "4m"
+      max-file: "2"
+
+services:
+  database:
+    image: pgvector/pgvector@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
+    pull_policy: never
+    restart: "no"
+    environment:
+      - POSTGRES_PASSWORD
+      - POSTGRES_DB=${REHEARSAL_DB:?new isolated database required}
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=40",
+              "-c", "log_min_error_statement=panic", "-c", "log_parameter_max_length_on_error=0",
+              "-c", "log_error_verbosity=terse", "-c", "log_statement=none"]
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d $$POSTGRES_DB"]
+      interval: 1s
+      timeout: 2s
+      retries: 28
+    logging: *logs
+    mem_limit: 640m
+    cpus: 2.0
+    pids_limit: 128
+  api:
+    <<: *app
+    command: ["api"]
+  link:
+    <<: *app
+    entrypoint: ["python", "-ISu", "-c", "import time; time.sleep(3600)"]
+    mem_limit: 224m
+  worker:
+    <<: *app
+    command: ["worker"]
+
+networks:
+  default:
+    internal: true

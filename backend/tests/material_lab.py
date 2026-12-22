@@ -34,6 +34,10 @@ def materials(migrated):
 
 @pytest.fixture
 def file(materials, sample):
+    return seed_file(materials, sample)
+
+
+def seed_file(materials, sample):
     _, data, _ = sample
     data.update({k: uuid4() for k in (
         "parser region body old_body source_proof asset reg version old_reg old_version "

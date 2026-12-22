@@ -151,6 +151,10 @@ def test_migration_round_trip(migrated):
 
 @pytest.fixture
 def sample(migrated):
+    return seed_claim(migrated)
+
+
+def seed_claim(migrated):
     names = ("env inventory ceiling org source person account session issued_ref permission "
              "proof receipt grant recovery task account_scope role member role_key group_key "
              "operation audit input_id step")

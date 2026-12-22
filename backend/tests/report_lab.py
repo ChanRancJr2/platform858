@@ -4,6 +4,7 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -168,7 +169,10 @@ def serve(access=None, *, drafts=None, campaign=None, desk=None):
             from dataclasses import replace
             desk = replace(desk, origin=f"http://127.0.0.1:{sock.getsockname()[1]}")
         app = create_app(learning=access, drafts=drafts, campaign=campaign, desk=desk)
-        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error"))
+        # This small HTTP-only test loop needs no subprocess support. On Windows 3.12
+        # a reset during Proactor shutdown can leave the server waiting for a detach.
+        loop = "asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="error", loop=loop))
         thread = Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)
         thread.start()
         try:
@@ -183,6 +187,23 @@ def serve(access=None, *, drafts=None, campaign=None, desk=None):
             server.should_exit = True
             thread.join(timeout=6)
             assert not thread.is_alive()
+
+
+def test_loopback_close_after_reset(monkeypatch):
+    """A Windows peer reset on final shutdown must not strand the lab server thread."""
+    original = socket.socket.shutdown
+    with serve() as client:
+        address = ("127.0.0.1", client.base_url.port)
+
+        def interrupted(sock, how):
+            if how == socket.SHUT_RDWR and sock.fileno() >= 0 and sock.getsockname() == address:
+                raise ConnectionResetError(10054, "synthetic peer close")
+            return original(sock, how)
+
+        monkeypatch.setattr(socket.socket, "shutdown", interrupted)
+        endpoint = "/api/v1/health/live"
+        assert client.get(endpoint, headers={"Connection": "close"}).status_code == 200
+        assert client.get(endpoint).status_code == 200
 
 
 PATH = "/api/v1/learning/K024/skills/KP-032?window=30d"

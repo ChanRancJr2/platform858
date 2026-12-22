@@ -241,7 +241,7 @@ def share(c, room, d):
     )
 
 
-def configure(c, room, tokens, d):
+def configure(c, room, tokens, d, *, shared_lecture=True):
     local(c)
     assignments = dict(room.assignments)
     roster = {}
@@ -272,4 +272,11 @@ def configure(c, room, tokens, d):
         if code != lessons.REVISED:
             lessons.review(c, room, actor, code, True, 1, "合成知识卡与课内使用范围已经核准")
     lessons.solution(c, room, actor, lessons.ORIGINAL, 1)
-    return share(c, room, d), tokens, d
+    if shared_lecture:
+        room = share(c, room, d)
+    else:
+        # In a combined rehearsal the public page and the class handout stay distinct.
+        for account, (scope, role, targets) in assignments.items():
+            if role == "manager":
+                assignments[account] = (scope, role, targets | {class_id})
+    return room, tokens, d

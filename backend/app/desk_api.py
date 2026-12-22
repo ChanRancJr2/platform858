@@ -149,6 +149,11 @@ def allow(condition):
         raise HTTPException(404, "not visible")
 
 
+def core_route(path, method):
+    return (path == "/api/v1/reception" or path.startswith("/api/v1/reception/")
+            or (method == "GET" and path == "/api/v1/operations/current"))
+
+
 def by_work(desk, work):
     return next(((key, s) for key, s in desk.slots.items() if s.work == work), (None, None))
 
@@ -178,6 +183,8 @@ def previous(c, desk, actor, account, key, digest=None):
         )
         if not service:
             return None
+        if c.info.get("delivery_phase") == "core":
+            allow(service.action.startswith("reception."))
         allow(
             service.plan_ref == desk.plan
             and service.duty == actor.role
@@ -220,6 +227,7 @@ def previous(c, desk, actor, account, key, digest=None):
         if digest and digest != service.request_digest:
             raise HTTPException(422, "key conflict")
         return {k: service[k] for k in ("operation_id", "resource_id", "action", "revision", "state")}
+    allow(c.info.get("delivery_phase") != "core")
     allow(row.plan_ref == desk.plan and ROLES.get(row.action) == actor.role)
     if row.work_id:
         _, slot = by_work(desk, row.work_id)
@@ -285,14 +293,16 @@ def record(c, desk, actor, key, digest, action, work, case, result, note, *, sub
 
 
 def router(desk: flow.Desk):
-    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", desk.origin):
+    address = re.fullmatch(r"https?://127\.0\.0\.1:([1-9][0-9]{0,4})", desk.origin)
+    if not address or int(address[1]) > 65535:
         raise ValueError("loopback origin required")
     api = APIRouter(prefix="/api/v1")
     secret = secrets.token_bytes(32)
 
     @contextmanager
     def session(request):
-        allow("http://" + request.headers.get("host", "") == desk.origin)
+        hosts = request.headers.getlist("host")
+        allow(len(hosts) == 1 and request.scope["scheme"] + "://" + hosts[0] == desk.origin)
         token = request.cookies.get(COOKIE, "")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             raise HTTPException(401, "sign in")
@@ -305,6 +315,8 @@ def router(desk: flow.Desk):
             raise HTTPException(403, "request rejected")
         try:
             with desk.engine.begin() as c:
+                if c.info.get("delivery_phase") == "core" and not core_route(request.url.path, request.method):
+                    raise HTTPException(503, "pending verification")
                 c.execute(text("SET LOCAL search_path=p032_v1,pg_catalog,pg_temp"))
                 c.execute(text("SET LOCAL statement_timeout='4s'"))
                 c.execute(text("SET LOCAL lock_timeout='2s'"))

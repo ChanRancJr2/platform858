@@ -27,14 +27,20 @@ def create_app(*, task_access: TaskAccess | None = None, sessions: SessionLab | 
                impact: ImpactAccess | None = None, drafts: DraftAccess | None = None,
                learning: LearningAccess | None = None, campaign: CampaignAccess | None = None,
                desk: Desk | None = None) -> FastAPI:
-    if os.getenv("APP858_ENV") not in {"local", "test"}:
+    isolated = (
+        os.getenv("APP858_ENV") == "isolated" and desk is not None
+        and desk.origin.startswith("https://127.0.0.1:")
+        and desk.engine.get_execution_options().get("delivery_api") is True
+        and all(x is None for x in (task_access, sessions, impact, learning, drafts, campaign))
+    )
+    if os.getenv("APP858_ENV") not in {"local", "test"} and not isolated:
         raise RuntimeError("APP858_ENV must be local or test")
     if os.getenv("DATABASE_URL"):
         raise RuntimeError("DATABASE_URL is not supported during bootstrap")
 
     app = FastAPI(openapi_url=None)
     if any(x is not None for x in (task_access, sessions, impact, learning, drafts, campaign, desk)):
-        if os.getenv("APP858_ENV") != "test":
+        if os.getenv("APP858_ENV") != "test" and not isolated:
             raise RuntimeError("task rehearsal is test-only")
     if desk is not None:
         app.include_router(desk_router(desk))

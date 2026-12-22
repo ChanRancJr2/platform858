@@ -131,6 +131,10 @@ def track(run, key, item):
 
 @pytest.fixture
 def setup(desk_db, sample, file, request):
+    return seed_desk(desk_db, sample, file, batch=getattr(request, "param", None) == "batch")
+
+
+def seed_desk(desk_db, sample, file, *, batch):
     task, d, token = sample
     scope, _ = file
     items = media_inputs()
@@ -211,7 +215,7 @@ def setup(desk_db, sample, file, request):
             },
         )
         slots = {"XHS-A": xhs, "DY-B": dy}
-        if getattr(request, "param", None) == "batch":
+        if batch:
             for key in ARTICLES:
                 if key != "XHS-A":
                     slots[key] = article(key)
@@ -271,7 +275,7 @@ def setup(desk_db, sample, file, request):
         works = frozenset(s.work for s in slots.values())
         notices = ()
         editor_role = d["role_key"]
-        if getattr(request, "param", None) == "batch":
+        if batch:
             job = make_job(c, task, d, 2700, checksum=COURSES["V-02"])
             step = course_jobs.start(c, job, d["recovery"], 1)
             assert course_jobs.record(c, job, d["recovery"], step, "failed", "simulated-failure")
