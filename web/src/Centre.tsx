@@ -85,6 +85,8 @@ function Library({data}:{data:Row}){
 
 function Finance({data}:{data:Row}){
  const {act,pending}=useAction()
+  const [simulate,setSimulate]=useState(false)
+  const channel=(key:string)=>data.channels[key]||({referral:"转介绍",unknown:"来源未知"} as Record<string,string>)[key]||key
  const group=(id:string)=>data.offers.find((x:Row)=>x.code===id)?.name||id
  const join=(bid:string)=>act(()=>api('/data/roster/'+bid,{}),undefined,"已加入核准名单，可以参与组卷")
  return <>
@@ -94,8 +96,18 @@ function Finance({data}:{data:Row}){
     {data.roster.map((r:Row,i:number)=><tr key={i}><td>{r.person}</td><td>{group(r.group_code)}</td><td><Pill state={r.status==="已核对"?"good":"review"}>{r.status}</Pill></td><td>{r.status==="已缴费未入班"&&<button disabled={pending} className="link" onClick={()=>join(r.registration)}>确认入班</button>}</td></tr>)}</Table></Panel>
    <Panel title="模拟核款记录"><Table headers={["学员","确认时间","净额"]}>{data.recent.map((r:Row)=><tr key={r.id}><td>{r.person}</td><td>{time(r.confirmed_at)}</td><td>{money(r.net)}</td></tr>)}</Table></Panel>
   </div>
-  <Panel title="满 14 天的咨询转化"><Table headers={["渠道","首次咨询日","观察人数","核款报名","转化率"]}>
-   {data.conversions.map((r:Row,i:number)=><tr key={i}><td>{{red:"小红书",wechat:"微信公众号",zhihu:"知乎",bili:"哔哩哔哩",douyin:"抖音",referral:"转介绍",unknown:"其他"}[r.channel as string]||r.channel}</td><td>{r.started}</td><td>{r.persons}</td><td>{r.paid}</td><td>{(r.paid*100/r.persons).toFixed(1)}%</td></tr>)}</Table></Panel>
+  <Panel title="作品归因 · 模拟发布后 7 天">
+    <Table headers={["渠道","作品","版本","浏览","咨询人数","有效咨询","每千次浏览"]}>{data.performance.map((r:Row)=><tr key={r.id}>
+     <td>{channel(r.channel)}</td><td className="sentence">{r.title}</td><td>V{r.revision}</td><td>{r.views}</td><td>{r.contacts}</td><td>{r.qualified}</td><td>{r.per_thousand??'—'}</td>
+    </tr>)}</Table>
+    <div className="pad stack"><small>使用发布时填写的七日模拟浏览量。期间明确询问课程、试听、班型、价格或服务的学员每人计一次。浏览量为零时不计算比率。</small>
+     {!!data.acquisition.length&&<div className="row wrap"><small>未归到作品的咨询</small>{data.acquisition.map((r:Row)=><Pill key={r.channel}>{channel(r.channel)} {r.people} 人</Pill>)}</div>}
+    </div>
+  </Panel>
+  <Panel title="满 14 天的咨询转化" tools={<button className="small" aria-pressed={simulate} onClick={()=>setSimulate(!simulate)}>{simulate?'回到当前日期':'模拟观察满 14 天'}</button>}>
+   {simulate&&<p className="pad muted mini">模拟截止日已延后，仅汇总已登记的事件，不补造未来报名。</p>}
+   <Table headers={["渠道","首次咨询日","观察人数","核款报名","转化率"]}>
+   {(simulate?data.simulated:data.conversions).map((r:Row,i:number)=><tr key={i}><td>{channel(r.channel)}</td><td>{r.started}</td><td>{r.persons}</td><td>{r.paid}</td><td>{(r.paid*100/r.persons).toFixed(1)}%</td></tr>)}</Table></Panel>
   <Panel title="当期班型与服务"><Table headers={["班型","学费","每周批改","回放","答疑","安排"]}>{data.offers.map((v:Row)=><tr key={v.code}><td>{v.name}</td><td>{money(v.price_cents)}</td><td>{v.reviews} 次</td><td>{v.replay_days} 天</td><td>{v.support}</td><td>{v.plan}</td></tr>)}</Table></Panel>
  </>
 }

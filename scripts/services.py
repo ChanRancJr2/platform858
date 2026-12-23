@@ -42,7 +42,8 @@ def main():
     if args.trace or args.command in {"status","stop"}:
         command += ["--profile","trace"]
     action = {"up": ["up", "-d", "--wait", "--wait-timeout", "240"],
-              "stop": ["stop", "--timeout", "75"], "status": ["ps"], "pull": ["pull", "search"]}[args.command]
+              # The pinned Langfuse image waits 110 s for in-flight requests on SIGTERM.
+              "stop": ["stop", "--timeout", "145"], "status": ["ps"], "pull": ["pull", "search"]}[args.command]
     return subprocess.call(command + action, env=config.compose(), cwd=ROOT)
 
 

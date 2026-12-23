@@ -15,7 +15,7 @@ from pydantic import BaseModel,Field,ConfigDict
 from sqlalchemy import text
 
 from . import jobs,protocols,render
-from .data import group_stats
+from .data import group_stats,performance
 from .db import row,rows,audit
 from .fixtures import COURSE,TOPICS,DATASET,YEAR,fingerprint,put_source
 from .gateway import call,TRIAL
@@ -48,7 +48,7 @@ class Production(TypedDict,total=False):
     published:dict
 
 
-def options(c):
+def options(c,works=None):
     concerns=group_stats(c)
     outcomes=rows(c,"""SELECT facts->>'concern' AS concern,count(*) AS total FROM thread
                    WHERE facts->>'concern' IS NOT NULL AND NOT EXISTS (
@@ -57,21 +57,18 @@ def options(c):
     missed=rows(c,"""SELECT q.topic,p.mistake,count(*) AS total FROM practice p
               JOIN question q ON q.id=p.question_id WHERE p.state<>'superseded'
               GROUP BY q.topic,p.mistake ORDER BY total DESC""")
-    works=rows(c,"""SELECT p.topic,count(DISTINCT t.person) AS contacts,coalesce(sum(w.views),0) AS reach
-        FROM project p JOIN work w ON w.project_id=p.id
-        LEFT JOIN (SELECT DISTINCT work_id,person FROM thread) t ON t.work_id=w.id
-        WHERE w.published_revision IS NOT NULL GROUP BY p.topic""")
+    if works is None:works=performance(c)
     proposals=[]
     for topic,(title,*_) in COURSE.items():
         tag={"conv":"基础薄弱","sample":"时间安排","shift":"课后指导"}[topic]
         concern=next((x for x in concerns if x["concern"]==tag),dict(stage="基础阶段",total=0))
         feedback=sum(x["total"] for x in outcomes if x["concern"]==tag)
         mistakes=sum(x["total"] for x in missed if x["topic"]==topic)
-        traffic=next((x["contacts"] for x in works if x["topic"]==topic),0)
+        traffic=sum(x["qualified"] for x in works if x["topic"]==topic)
         proposals.append(dict(topic=topic,headline=title,stage=concern["stage"],concern=tag,
            audience={"conv":"第一次学卷积的同学","sample":"晚上备考的在职考生","shift":"常把移动方向看反的同学"}[topic],
            aim={"conv":"试看端点与重叠区间演示","sample":"领取一周学习计划","shift":"独立完成一道换题练习"}[topic],
-           reason=f"{concern['total']} 个同类咨询 · {feedback} 条待解决顾虑 · {mistakes} 次关联错因 · {traffic} 位作品访客",
+           reason=f"{concern['total']} 个同类咨询 · {feedback} 条待解决顾虑 · {mistakes} 次关联错因 · 作品带来 {traffic} 位有效咨询",
            score=concern["total"]+feedback*2+mistakes+traffic))
     return sorted(proposals,key=lambda r:-r["score"])
 

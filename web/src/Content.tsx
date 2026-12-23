@@ -66,6 +66,11 @@ function Preview({selected,openTask}:{selected:Row;openTask:(id:string)=>void}){
     </div>
    </div>
    <h2>{w.title}</h2>
+   {live&&selected.traffic&&<div className="row wrap">
+     <Pill state="good">发布后 7 天 · 模拟</Pill>
+     <small>{selected.traffic.views} 次浏览 · {selected.traffic.qualified} 位有效咨询 · 每千次浏览 {selected.traffic.per_thousand??"—"} 位</small>
+     <button className="link" onClick={()=>go("data","","money")}>查看归因 <ArrowRight size={14}/></button>
+   </div>}
    <div className={'preview-grid '+(video?"video-preview":"")}>
     <div className="stack">
       {video?<video key={video.url} controls preload="metadata" src={video.url} poster={images[0]?.url}/>:<img className="hero-image" src={images[card].url} alt={w.storyboard[card].title}/>}
@@ -93,7 +98,7 @@ function Preview({selected,openTask}:{selected:Row;openTask:(id:string)=>void}){
    </form></Modal>}
   {publish&&<Modal title="审核与模拟发布" onClose={()=>setPublish(false)}><div className="pad stack">
     <h3>{w.title}</h3><p>发布后，招生顾问可以在咨询中使用第 {w.revision} 版。不会向真实平台发送内容。</p>
-    <label>模拟浏览量<input type="number" min={0} max={2000000} value={views} onChange={e=>setViews(Number(e.target.value))}/></label>
+    <label>模拟发布后 7 天浏览量<input type="number" min={0} max={2000000} value={views} onChange={e=>setViews(Number(e.target.value))}/></label>
     <Submit onClick={approve} waiting={pending}><Check size={16}/>确认模拟发布</Submit>
    </div></Modal>}
  </>

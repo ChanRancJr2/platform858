@@ -135,6 +135,35 @@ def conversions(c,as_of):
       FROM grouped GROUP BY cohort,channel,started ORDER BY started""",cutoff=as_of)
 
 
+def performance(c,cutoff=None):
+    """Seven days per current published edition. Synthetic horizon uses only events already recorded."""
+    return rows(c,"""WITH publication AS (
+      SELECT w.id,w.channel,p.topic,e.title,w.published_at,w.published_revision AS revision,w.views,
+             w.published_at+interval '7 days' AS deadline
+      FROM work w JOIN project p ON p.id=w.project_id JOIN edition e ON e.work_id=w.id
+        AND e.revision=w.published_revision WHERE w.published_at IS NOT NULL
+    ), people AS (
+      SELECT w.id,t.person,bool_or(i.content ~ '(报名|试听|预算|班型|课时|课程|报班|学费|价格|答疑|批改|回放|收费|跟班)') AS intent
+        FROM publication w JOIN thread t ON t.work_id=w.id AND t.channel=w.channel
+          AND t.opened_at>=w.published_at AND t.opened_at<w.deadline
+        JOIN inbound i ON i.thread_id=t.id AND i.at>=w.published_at AND i.at<w.deadline
+        WHERE i.at<=coalesce(CAST(:end AS timestamptz),w.deadline)
+        GROUP BY w.id,t.person
+    ), counts AS (
+      SELECT id,count(*) AS contacts,count(*) FILTER (WHERE intent) AS qualified
+      FROM people GROUP BY id
+    )
+    SELECT w.*,coalesce(p.contacts,0) AS contacts,coalesce(p.qualified,0) AS qualified,
+      CASE WHEN w.deadline<=coalesce(CAST(:end AS timestamptz),w.deadline)
+           THEN round(1000.0*coalesce(p.qualified,0)/nullif(w.views,0),2) END AS per_thousand
+    FROM publication w LEFT JOIN counts p ON p.id=w.id ORDER BY w.published_at DESC,w.id""",end=cutoff)
+
+
+def acquisition(c):
+    return rows(c,"""SELECT channel,count(DISTINCT (cohort,person)) AS people
+        FROM thread WHERE work_id IS NULL GROUP BY channel ORDER BY channel""")
+
+
 def material_feedback(c):
     return rows(c,"""WITH sent AS (
         SELECT DISTINCT o.thread_id,o.through, p->>'code' AS code, p->>'revision' AS rev,

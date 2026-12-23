@@ -66,3 +66,56 @@ def test_ordered_turn_and_counterfactual():
         assert all(not x["paid"] for x in data.conversions(c,start+timedelta(days=15)) if x["channel"]=="unknown")
         t.rollback()
     engine.dispose()
+
+
+@pytest.mark.skipif(os.getenv("ACADEMY_TEST_DB")!="disposable",reason="isolated local postgres")
+def test_messaging_and_settlement_share_the_simulated_clock():
+    e=connect(Settings.read())
+    with e.connect() as c:
+        tx=c.begin()
+        seed(c)
+        future=datetime.now(timezone.utc)+timedelta(days=1)
+        learner=uuid4().hex
+        tid=sales.new_thread(c,learner)
+        sales.incoming(c,tid,learner,message="确认报名",at=future)
+        sales.dispatch(c,tid,dict(seq=1,body="请确认",sources=[],tools=[],
+                       facts=dict(ready=True,group="starter",cohort=2027)),"demo")
+        bid=sales.confirm(c,tid,"demo")["id"]
+        sales.settle(c,"demo",bid,learner+"1",98000)
+        sales.settle(c,"demo",bid,learner+"2",10000,refund_of=learner+"1")
+        chron=row(c,"""SELECT max(o.at) AS answered,b.confirmed_at,min(p.verified_at) AS paid,
+            max(p.verified_at) AS refunded FROM booking b JOIN outbound o ON o.thread_id=b.thread_id
+            JOIN payment p ON p.booking_id=b.id WHERE b.id=:b GROUP BY b.id""",b=bid)
+        assert future < chron["answered"] < chron["confirmed_at"] < chron["paid"] < chron["refunded"]
+        tx.rollback()
+    e.dispose()
+
+
+@pytest.mark.skipif(os.getenv("ACADEMY_TEST_DB")!="disposable",reason="isolated local postgres")
+def test_publication_attribution_handles_duplicate_interest_and_windows():
+    e=connect(Settings.read())
+    start=datetime(2026,11,1,tzinfo=timezone.utc)
+    end=start+timedelta(days=7)
+    with e.connect() as c:
+        tx=c.begin()
+        seed(c)
+        project=row(c,"""INSERT INTO project(topic,headline,audience,aim,evidence,author)
+            VALUES('sample','测试','模拟','试听','{}','demo') RETURNING id""")["id"]
+        work=row(c,"""INSERT INTO work(project_id,channel,revision,views,published_at)
+            VALUES(:p,'red',1,800,:t) RETURNING id""",p=project,t=start)["id"]
+        c.execute(text("""INSERT INTO edition(work_id,revision,title,body,sources,author,digest)
+            SELECT :w,1,'演示','演示',ARRAY[id],'demo','local' FROM source
+            WHERE active AND 'content'=ANY(permitted) LIMIT 1"""),dict(w=work))
+        c.execute(text("UPDATE work SET published_revision=1 WHERE id=:w"),dict(w=work))
+        for messages in [[("课程",start),("报名",start)], [("你好",start),("报名",end)], [("预算",end)]]:
+            visit=sales.new_thread(c,uuid4().hex,work=work,at=messages[0][1])
+            for msg,at in messages:sales.incoming(c,visit,uuid4().hex,message=msg,at=at)
+        def result(cutoff):
+            return next(r for r in data.performance(c,cutoff) if r["id"]==work)
+        assert result(start)["per_thousand"] is None
+        r=result(end)
+        assert (r["contacts"],r["qualified"],r["views"],float(r["per_thousand"]))==(2,1,800,1.25)
+        c.execute(text("UPDATE work SET views=0 WHERE id=:w"),dict(w=work))
+        assert result(end)["per_thousand"] is None
+        tx.rollback()
+    e.dispose()

@@ -1,5 +1,5 @@
 """Small, read-optimized projections shared by the six screens."""
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 import json
 from sqlalchemy import text
 from . import content,data,sales,assessment,tutor,access
@@ -33,9 +33,12 @@ def productions(c,user):
         LEFT JOIN LATERAL (SELECT detail FROM audit WHERE entity=w.id::text AND action IN ('work.created','work.edit')
             ORDER BY seq DESC LIMIT 1) a ON true
         WHERE w.project_id=ANY(CAST(:p AS uuid[])) ORDER BY w.channel""",p=[str(i["id"]) for i in projects])
+    traffic=data.performance(c)
+    by_id={r["id"]:r for r in traffic}
+    for work in works:work["traffic"]=by_id.get(work["id"])
     for p in projects:
         p["works"]=sorted([w for w in works if w["project_id"]==p["id"]],key=lambda w:list(content.CHANNELS).index(w["channel"]))
-    return dict(topics=content.options(c),projects=projects,channels=content.CHANNELS)
+    return dict(topics=content.options(c,traffic),projects=projects,channels=content.CHANNELS)
 
 
 def admissions(c,user):
@@ -65,9 +68,13 @@ def centre(c,user):
                          FROM question WHERE active GROUP BY topic,kind ORDER BY topic,kind""")
     reports=rows(c,"""SELECT id,cutoff,left(digest,12) AS digest,data->'counts' AS counts,data->'assigned' AS assigned
                  FROM report WHERE kind='learning' ORDER BY cutoff DESC LIMIT 8""")
+    now=datetime.now(timezone.utc)
+    latest=row(c,"SELECT max(opened_at) AS first FROM thread")["first"] or now
     return dict(sources=sources,offers=offers(c),intakes=summary,cases=candidates,groups=data.group_stats(c),
+            performance=data.performance(c),acquisition=data.acquisition(c),channels=content.CHANNELS,
+            simulated=data.conversions(c,max(now,latest+timedelta(days=14))),
             feedback=data.material_feedback(c),roster=data.reconciliation(c),reports=reports,
-            conversions=data.conversions(c,datetime.now(timezone.utc)),families=families,
+            conversions=data.conversions(c,now),families=families,
             recent=rows(c,"""SELECT b.id,b.group_code,b.cohort,t.person,t.channel,b.confirmed_at,
               coalesce(sum(CASE WHEN p.refund_of IS NULL THEN p.cents ELSE -p.cents END),0) AS net
               FROM booking b JOIN thread t ON t.id=b.thread_id LEFT JOIN payment p ON p.booking_id=b.id

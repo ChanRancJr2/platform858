@@ -397,7 +397,8 @@ def confirm(c,tid,actor,when=None):
     group=next((g for g in offers(c) if g["code"]==f["group"]),None)
     if not group or group["price"]>f.get("budget",10**9):raise jobs.Conflict("班型已变化")
     record=row(c,"""INSERT INTO booking(thread_id,group_code,cohort,confirmed_at)
-           VALUES(:id,:group,:y,coalesce(:at,clock_timestamp())) ON CONFLICT(thread_id,cohort)
+           VALUES(:id,:group,:y,coalesce(:at,greatest(clock_timestamp(),
+               (SELECT max(at)+interval '1 second' FROM outbound WHERE thread_id=:id)))) ON CONFLICT(thread_id,cohort)
            DO UPDATE SET thread_id=excluded.thread_id WHERE booking.group_code=excluded.group_code RETURNING id""",
            id=tid,group=f["group"],y=YEAR,at=when)
     if not record:raise jobs.Conflict("已确认过其他班型")
@@ -420,7 +421,9 @@ def settle(c,actor,bid,receipt,cents,refund_of=None,at=None):
              AND p.refund_of IS NULL GROUP BY p.receipt""",original=refund_of,id=bid)
         if not previous or previous["left"]<cents:raise jobs.Conflict("超出原单可退金额")
     c.execute(text("""INSERT INTO payment(receipt,booking_id,cents,refund_of,verified_at,verifier)
-             VALUES(:receipt,:bid,:amount,:orig,coalesce(:at,clock_timestamp()),:a)"""),
-             dict(receipt=receipt,bid=bid,amount=cents,orig=refund_of,at=at,a=actor))
+             VALUES(:receipt,:bid,:amount,:orig,coalesce(:at,greatest(clock_timestamp(),
+                CAST(:confirmed AS timestamptz)+interval '1 second',
+                (SELECT max(verified_at)+interval '1 second' FROM payment WHERE booking_id=:bid))),:a)"""),
+             dict(receipt=receipt,bid=bid,amount=cents,orig=refund_of,at=at,a=actor,confirmed=booking["confirmed_at"]))
     audit(c,actor,"data","refund" if refund_of else "payment",receipt,cents=cents)
     return {"receipt":receipt,"reused":False}

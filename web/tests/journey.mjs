@@ -1,8 +1,8 @@
 import { chromium } from 'playwright'
-import { mkdir, writeFile, stat } from 'node:fs/promises'
+import { mkdir, writeFile, stat, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 
 const url=process.env.ACADEMY_URL||'http://127.0.0.1:18580'
 if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))throw Error('This test only runs on the local deployment')
@@ -43,6 +43,7 @@ p.on('response',async r=>{
 })
 const scenario=process.env.ACADEMY_PART||"all"
 const downloads=[]
+const snapshots=[]
 const include=x=>scenario==='all'||scenario.split(',').includes(x)
 try{
  console.log('RUN',stamp,scenario)
@@ -118,7 +119,8 @@ try{
        const video=await download
        const bytes=(await stat(await video.path())).size
        assert.ok(bytes>10000)
-       downloads.push({channel,shape,bytes})
+       const sha256=createHash('sha256').update(await readFile(await video.path())).digest('hex')
+       downloads.push({channel,shape,bytes,sha256})
        console.log(channel,shape)
      }
    }
@@ -165,6 +167,15 @@ try{
    await press("确认入班",tr)
    await p.locator("tr").filter({hasText:student}).filter({hasText:'已核对'}).waitFor()
    await done("reconciliation",true)
+   if(include("content")){
+     const traffic=p.locator('tr').filter({hasText:title}).filter({hasText:"1.25"})
+     await traffic.first().waitFor()
+     await press('模拟观察满 14 天')
+     await shown("模拟截止日已延后")
+     await p.locator('tr').filter({hasText:"小红书"}).filter({hasText:"%"}).first().waitFor()
+     await traffic.first().scrollIntoViewIfNeeded()
+     await done("attribution",true)
+   }
  }
  if(include("learning")){
    await open("assessment")
@@ -219,7 +230,6 @@ try{
    await press("生成当前快照")
    await shown("提示后订正")
    await done("snapshot",true)
-   const snapshots=[]
    for(const route of ['assessment','tutor']){
      await open(route)
      await p.locator('details.learning-summary').waitFor()
@@ -236,6 +246,6 @@ try{
  console.error('FAILED',e.message.slice(0,900),JSON.stringify(bad).slice(0,380))
  process.exitCode=1
 } finally {
- await writeFile(resolve(output,'evidence-'+scenario+'.json'), JSON.stringify({stamp,actions,bad,downloads,jobs:[...jobs.values()]},null,2))
+ await writeFile(resolve(output,'evidence-'+scenario+'.json'), JSON.stringify({stamp,actions,bad,downloads,snapshots,jobs:[...jobs.values()]},null,2))
  await browser.close()
 }

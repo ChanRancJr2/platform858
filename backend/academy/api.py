@@ -317,8 +317,12 @@ def message(tid:UUID,payload:Chat,request:Request,user:User):
     user.require("admissions")
     with engine(request).begin() as c:
         if payload.audio:valid_media(c,user,payload.audio,"asr")
-        prior=row(c,"SELECT max(at) AS last_at FROM inbound WHERE thread_id=:id",id=tid)
-        at=max(datetime.now(timezone.utc),prior["last_at"] or datetime.now(timezone.utc))
+        prior=row(c,"""SELECT greatest(t.opened_at,
+                    (SELECT max(at) FROM inbound WHERE thread_id=t.id),
+                    (SELECT max(at) FROM outbound WHERE thread_id=t.id)) AS last_at
+                    FROM thread t WHERE t.id=:id FOR UPDATE""",id=tid)
+        if not prior:raise jobs.Conflict("找不到会话")
+        at=max(datetime.now(timezone.utc),prior["last_at"]+timedelta(seconds=1))
         if payload.next_day:at+=timedelta(days=1)
         answer=sales.incoming(c,tid,"browser-"+payload.key,message=payload.message,clip=payload.audio,at=at)
         jid=jobs.submit(c,user.id,"admissions","reply",f"reply-{tid}-{answer['seq']}",dict(thread=str(tid)),"live")

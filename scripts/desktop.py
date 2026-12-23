@@ -77,7 +77,7 @@ def stop(name):
 def docker(action,trial=False):
     args=[str(PYTHON),str(ROOT/"scripts/services.py"),action,"--search","--trace"]
     if trial:args.append("--trial")
-    print({"up":"启动本机数据库与检索、追踪服务","stop":"等待本机服务退出，数据卷保留",
+    print({"up":"启动本机数据库与检索、追踪服务","stop":"等待本机服务退出，数据卷保留。追踪服务正常退出约需两分钟。",
            "status":"检查本机服务"}[action],flush=True)
     subprocess.run(args,cwd=ROOT,env=env(),check=True)
 
