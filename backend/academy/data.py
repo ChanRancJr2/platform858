@@ -91,17 +91,85 @@ def ingest(c,raw=None):
     return dict(summary,batch=batch[:12],reused=not bool(rec))
 
 
-def cases_for(c,concern,person,at):
-    return rows(c,"""SELECT id,concern,strategy,assets,outcome FROM conversation_case
+def cases_for(c,concern,person,at,query=None):
+    matches=rows(c,"""SELECT id,concern,strategy,assets,outcome,dialogue->0->>'text' AS excerpt
+        FROM conversation_case
         WHERE concern=:concern AND person<>:p AND
-        CAST(dialogue->-1->>'at' AS timestamptz)<:at ORDER BY outcome, id LIMIT 4""",
+        CAST(dialogue->-1->>'at' AS timestamptz)<:at ORDER BY outcome, id LIMIT 24""",
         concern=concern,p=person,at=at)
+    excerpts=[m.pop("excerpt") or m["concern"] for m in matches]
+    if not query or not matches:return matches[:4]
+    from .inference import rerank
+    # Rank on the initial inquiry, never on a person's identity, advice or eventual outcome.
+    for m,score in zip(matches,rerank(query[:300],excerpts),strict=True):m["score"]=round(float(score),5)
+    ranked=sorted(matches,key=lambda m:(-m["score"],m["id"]))
+    contrasting=[]
+    for outcome in ("won","lost","unknown"):
+        best=next((m for m in ranked if m["outcome"]==outcome),None)
+        if best:contrasting.append(best)
+    return (contrasting+[m for m in ranked if m not in contrasting])[:4]
+
+
+def cluster_questions(examples,vectors,threshold=.65):
+    """Complete-link grouping within stage and reviewed concern. A bridge does not merge distant questions."""
+    import math
+    pairs=list(zip(examples,vectors,strict=True))
+    norms=[math.sqrt(sum(x*x for x in v)) for v in vectors]
+    def cosine(i,j):
+        n=norms[i]*norms[j]
+        return sum(x*y for x,y in zip(vectors[i],vectors[j],strict=True))/n if n else 0.
+    groups=[]
+    for i,(item,_) in enumerate(pairs):
+        best=None
+        for group in groups:
+            if (group["stage"],group["concern"])!=(item["stage"],item["concern"]):continue
+            similarity=min(cosine(i,j) for j in group["ids"])
+            if similarity>=threshold and (not best or similarity>best[0]):best=(similarity,group)
+        if best:
+            score,group=best
+            group["ids"].append(i)
+            group["min_similarity"]=min(group["min_similarity"],score)
+        else:
+            groups.append(dict(stage=item["stage"],concern=item["concern"],ids=[i],min_similarity=1.))
+    for g in groups:
+        g["min_similarity"]=round(g["min_similarity"],4) if len(g["ids"])>1 else None
+        g["ids"]=[examples[i]["id"] for i in g["ids"]]
+    return groups
+
+
+def question_index(engine):
+    from .inference import embed
+    from .search import ENCODER
+    with engine.connect() as c:
+        examples=rows(c,"""SELECT id,stage,concern,dialogue->0->>'text' AS question
+            FROM conversation_case WHERE dialogue->0->>'speaker'='student' ORDER BY id""")
+        if not examples:return None
+        key=fingerprint([ENCODER,"complete-link-v1",examples])
+        old=row(c,"""SELECT output FROM checkpoint WHERE module='data' AND scope='cases'
+            AND node='cluster' AND revision=1 AND dependencies=:k""",k=key)
+        if old:return old["output"]
+    vectors=embed([q["question"] for q in examples])
+    result=dict(model=ENCODER,threshold=.65,method="complete-link",count=len(vectors),
+                clusters=cluster_questions(examples,vectors))
+    with engine.begin() as c:
+        c.execute(text("""INSERT INTO checkpoint(module,scope,node,revision,dependencies,output)
+                VALUES ('data','cases','cluster',1,:k,:out) ON CONFLICT DO NOTHING"""),dict(k=key,out=Jsonb(result)))
+        audit(c,"demo","data","cases.cluster",key,model=ENCODER,examples=len(vectors),groups=len(result["clusters"]))
+    return result
 
 
 def group_stats(c):
-    return rows(c,"""SELECT concern,stage,count(*) AS total, count(*) FILTER(WHERE outcome='won') AS won,
+    groups=rows(c,"""SELECT concern,stage,count(*) AS total, count(*) FILTER(WHERE outcome='won') AS won,
             count(*) FILTER(WHERE outcome='lost') AS lost,count(*) FILTER(WHERE outcome='unknown') AS pending
             FROM conversation_case GROUP BY concern,stage ORDER BY total DESC,concern""")
+    latest=row(c,"""SELECT output FROM checkpoint WHERE module='data' AND scope='cases'
+        AND node='cluster' ORDER BY at DESC LIMIT 1""")
+    for group in groups:
+        matching=[s for s in latest["output"]["clusters"] if s["stage"]==group["stage"]
+                  and s["concern"]==group["concern"]] if latest else []
+        group["clusters"]=matching if sum(len(x["ids"]) for x in matching)==group["total"] else []
+        group["nearby"]=sum(len(s["ids"])-1 for s in group["clusters"])
+    return groups
 
 
 def reconciliation(c):

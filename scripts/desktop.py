@@ -148,6 +148,7 @@ def check():
 
 def bootstrap():
     from academy.db import connect,row
+    from academy.data import question_index
     from academy.search import INDEX,elastic,rebuild
     cfg=Settings.read()
     invoke("migrate")
@@ -162,6 +163,7 @@ def bootstrap():
     if not intake:
         py=LOCAL/"flow"/("Scripts/python.exe" if os.name=="nt" else "bin/python")
         invoke("data_flow",python=py)
+    question_index(e)
     with elastic(cfg) as es:exists=es.indices.exists(index=INDEX)
     if missing or not exists:
         print("正在构建本地检索索引…",flush=True)

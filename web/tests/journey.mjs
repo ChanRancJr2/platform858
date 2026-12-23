@@ -211,8 +211,12 @@ try{
    await shown("沿母题和课次补查")
    const lesson=p.locator(".study-links details").filter({has:p.locator('video')}).first()
    await lesson.locator("summary").click()
-   await lesson.locator('video').evaluate(el=>el.load())
+   const playback=lesson.locator('video')
+   await playback.evaluate(el=>{el.muted=true;el.load()})
    await p.waitForFunction(()=>Array.from(document.querySelectorAll('.study-links video')).some(v=>v.duration>=20),undefined,{timeout:32000})
+   await playback.evaluate(async el=>{el.currentTime=3; await el.play()})
+   await p.waitForFunction(()=>[...document.querySelectorAll('.study-links video')].some(v=>v.readyState>=2&&v.currentTime>3.3&&v.videoWidth>0),undefined,{timeout:18000})
+   await playback.evaluate(el=>{el.pause();el.scrollIntoView({block:'center'})})
    await done("evidence-path",true)
    await lesson.locator("summary").click()
    await p.getByText("查看检索依据",{exact:true}).click()
@@ -240,6 +244,12 @@ try{
    await press("生成当前快照")
    await shown("提示后订正")
    await done("snapshot",true)
+   const familyRow=p.locator("tr").filter({hasText:"理想采样"}).filter({hasText:"推导题"})
+   await press("核对相似题",familyRow)
+   await shown("模拟跨届编号")
+   await shown("讲义第 36 页")
+   await done("families",true)
+   await p.keyboard.press('Escape')
    for(const route of ['assessment','tutor']){
      await open(route)
      await p.locator('details.learning-summary').waitFor()
@@ -249,6 +259,16 @@ try{
    }
    assert.equal(snapshots[0],snapshots[1])
    await done("shared-learning")
+ }
+ if(scenario==="all"){
+   await open("platform")
+   await press("工具回执")
+   const tools=p.locator('tr').filter({hasText:"查当前班型"})
+   await tools.first().locator("button").first().click()
+   await shown("返回 3 条")
+   await shown("基础班")
+   await done("tool-receipt",true)
+   await p.keyboard.press("Escape")
  }
  assert.deepEqual(bad,[])
 } catch(e){

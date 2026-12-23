@@ -1,0 +1,65 @@
+{
+  "model": "BAAI/bge-small-zh-v1.5@7999e1d3",
+  "threshold": 0.65,
+  "method": "complete-link",
+  "count": 8,
+  "clusters": [
+    {
+      "stage": "基础阶段",
+      "concern": "时间安排",
+      "ids": [
+        "syn-0-0"
+      ],
+      "min_similarity": null
+    },
+    {
+      "stage": "基础阶段",
+      "concern": "时间安排",
+      "ids": [
+        "syn-1-0"
+      ],
+      "min_similarity": null
+    },
+    {
+      "stage": "基础阶段",
+      "concern": "基础薄弱",
+      "ids": [
+        "syn-2-0",
+        "syn-3-0"
+      ],
+      "min_similarity": 0.7358
+    },
+    {
+      "stage": "强化阶段",
+      "concern": "课后指导",
+      "ids": [
+        "syn-4-0"
+      ],
+      "min_similarity": null
+    },
+    {
+      "stage": "强化阶段",
+      "concern": "课后指导",
+      "ids": [
+        "syn-5-0"
+      ],
+      "min_similarity": null
+    },
+    {
+      "stage": "强化阶段",
+      "concern": "预算",
+      "ids": [
+        "syn-6-0"
+      ],
+      "min_similarity": null
+    },
+    {
+      "stage": "强化阶段",
+      "concern": "预算",
+      "ids": [
+        "syn-7-0"
+      ],
+      "min_similarity": null
+    }
+  ]
+}

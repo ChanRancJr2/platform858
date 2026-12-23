@@ -21,7 +21,8 @@ function RecordImport({data}:{data:Row}){
    </div>
   </Panel>
   <div className="grid2">
-   <Panel title="顾虑分组"><Table headers={["问题","阶段","案例","成交"]}>{data.groups.map((g:Row,i:number)=><tr key={i}><td>{g.concern}</td><td>{g.stage}</td><td>{g.total}</td><td>{g.won}</td></tr>)}</Table></Panel>
+   <Panel title="顾虑分组"><Table headers={["问题","阶段","案例","相似组数","成交"]}>{data.groups.map((g:Row,i:number)=><tr key={i}><td>{g.concern}</td><td>{g.stage}</td><td>{g.total}</td><td>{g.clusters?.length||'—'}</td><td>{g.won}</td></tr>)}</Table>
+    <div className="pad"><small>同阶段、同顾虑下，首问的 BGE 向量余弦相似度均达到 0.65 才合并。分组反馈给内容选题。</small></div></Panel>
    <Panel title="案例明细" tools={<small>点击查看对话</small>}><Table headers={["顾虑","进度",""]}>{data.cases.map((g:Row)=><tr key={g.id}><td>{g.concern}</td><td><Pill state={g.outcome}/></td><td><button className="link" onClick={()=>setOpened(g)}>查看案例</button></td></tr>)}</Table></Panel>
   </div>
   {opened&&<Modal title={opened.concern+" · 案例详情"} onClose={()=>setOpened(undefined)}><div className="pad stack">{opened.dialogue.map((line:Row)=><div key={line.message_id}><small>{line.speaker==="advisor"?"顾问":"学员"} · {time(line.at)}</small><p>{line.text}</p></div>)}<div className="note">处理方法　{opened.strategy}</div></div></Modal>}
@@ -111,9 +112,30 @@ function Finance({data}:{data:Row}){
   <Panel title="当期班型与服务"><Table headers={["班型","学费","每周批改","回放","答疑","安排"]}>{data.offers.map((v:Row)=><tr key={v.code}><td>{v.name}</td><td>{money(v.price_cents)}</td><td>{v.reviews} 次</td><td>{v.replay_days} 天</td><td>{v.support}</td><td>{v.plan}</td></tr>)}</Table></Panel>
  </>
 }
+function FamilyReview({result,close}:{result:Row;close:()=>void}){
+ const {session}=useDesk()
+ const flag=(v:boolean)=>v?'一致':'不同'
+ return <Modal title="母题关联核对" large onClose={close}>
+  <div className="pad stack">
+   <h3>{session.topics[result.topic]} · {kinds[result.kind]}</h3>
+   <p>模拟跨届编号。前一届 {result.prior} 条，后一届 {result.current} 条。MinHash 按题干相似度找出候选，已核对关系按题库母题编号读取。</p>
+   {!!result.matches.length?<Table headers={["原编号","相似度最高","公式 / 参数 / 附图","核对后对应","讲义与录播"]}>{result.matches.map((m:Row)=>
+     <tr key={m.id}><td>第 {m.number} 题<br/><small>{m.family}</small></td>
+       <td>第 {m.best.number} 题 · {(100*m.best.similarity).toFixed(1)}%<br/><small>{m.candidates} 个候选</small></td>
+       <td>{[m.best.formula,m.best.same_parameters,m.best.same_figure].map(flag).join(' / ')}<br/>
+        <Pill state={m.best.linked?"good":"review"}>{m.best.linked?"与母题相符":"与已核对关系不同"}</Pill></td>
+       <td>{m.confirmed?'第 '+m.confirmed.number+' 题':'未匹配'}</td>
+       <td>{m.page}<br/><small>{m.video||'无关联录播'}</small></td></tr>
+   )}</Table>:<Empty>当前没有达到相似度要求的跨届候选。</Empty>}
+   <small>相似度达到 45% 即列入候选。编号和跨届分组来自合成样本，比较操作不改动题库。</small>
+  </div>
+ </Modal>
+}
 function Learning({data}:{data:Row}){
  const {act,pending}=useAction()
  const [report,setReport]=useState<Row>()
+ const [comparison,setComparison]=useState<Row>()
+ const compare=(item:Row)=>act(()=>api('/data/families/'+item.topic+'/'+item.kind),setComparison)
  const {session}=useDesk()
  const measure=(id?:string)=>act(()=>id?api('/data/snapshot/'+id):api('/data/snapshot',{}),setReport)
  return <>
@@ -122,7 +144,8 @@ function Learning({data}:{data:Row}){
    {report?<><div className="pad stack"><small>{time(report.cutoff)}　快照 {report.digest}</small><div className="row wrap">{Object.entries(report.counts).map(([k,v])=><Pill key={k}>{k} {String(v)}</Pill>)}</div></div>
     <Table headers={["学员","任务","状态","分数","成绩版本"]}>{report.people.map((p:Row,i:number)=><tr key={i}><td>{p.person}</td><td><button className="link" onClick={()=>go('assessment',p.paper)}>{p.paper.slice(0,8)}</button></td><td>{p.state}</td><td>{p.points??"—"}</td><td>{p.version??"—"}</td></tr>)}</Table></>:<Empty>选择一个时间点，或生成包含当前成绩与复练结果的快照。</Empty>}
   </Panel>
-  <Panel title="题库与母题"><Table headers={["专题","题型","版本数","母题数"]}>{data.families.map((v:Row,i:number)=><tr key={i}><td>{session.topics[v.topic]}</td><td>{kinds[v.kind]}</td><td>{v.questions}</td><td>{v.families}</td></tr>)}</Table></Panel>
+  <Panel title="题库与母题"><Table headers={["专题","题型","版本数","母题数","跨届关联"]}>{data.families.map((v:Row,i:number)=><tr key={i}><td>{session.topics[v.topic]}</td><td>{kinds[v.kind]}</td><td>{v.questions}</td><td>{v.families}</td><td><button className="link" disabled={pending} onClick={()=>compare(v)}>核对相似题</button></td></tr>)}</Table></Panel>
+  {comparison&&<FamilyReview result={comparison} close={()=>setComparison(undefined)}/>}
  </>
 }
 export function Centre({data}:{data:Row;openTask:(id:string)=>void}){

@@ -482,6 +482,13 @@ def admit(bid:UUID,request:Request,user:User):
         return changed
 
 
+@api.get("/data/families/{topic}/{kind}")
+def family_matches(topic:str,kind:str,request:Request,user:User):
+    user.require("data")
+    with engine(request).connect() as c:
+        return bank.compare_archive(c,topic,kind)
+
+
 class Cutoff(Input):
     until:datetime|None=None
 

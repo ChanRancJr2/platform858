@@ -1,0 +1,141 @@
+{
+  "synthetic": true,
+  "channel": "模拟企业微信",
+  "audio_sha256": "e236f2a12d916442b0447aa2ee75fcd1cdea16c65ba919197ac3ef37f2d83444",
+  "transcript": "我在上班晚上才有时间预算一千二百元能不能先听一节课",
+  "input_ids": [
+    "msg01",
+    "msg02",
+    "msg02",
+    "msg03",
+    "msg04",
+    "msg05"
+  ],
+  "deliveries": 6,
+  "unique": 5,
+  "suppressed": {
+    "latest": 4,
+    "through": 2
+  },
+  "day_one_replies": 1,
+  "accepted_through": [
+    4,
+    5
+  ],
+  "receipt": "WX-SIM-54bb9462d7125a",
+  "duplicate_ack_recovered": true,
+  "current_budget": 1500,
+  "availability": "周末",
+  "price": {
+    "result_count": 3,
+    "duration_ms": 53,
+    "digest": "59293e45678d7effe991ec60a9de564dd06eb5b3b41060c8e1003cdcfc7305d2"
+  },
+  "cases": [
+    {
+      "id": "syn-0-0",
+      "score": 0.30673,
+      "outcome": "won"
+    },
+    {
+      "id": "syn-1-0",
+      "score": 0.94911,
+      "outcome": "lost"
+    }
+  ],
+  "ttl_seconds": 3600,
+  "forced_expiry_ms": 80,
+  "followup_memory": "postgres",
+  "followup": "是读完题不知道选哪种方法，还是开始推导以后卡在中间某一步？",
+  "calls": [
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "reply-2",
+      "state": "completed",
+      "tokens_in": 444,
+      "tokens_out": 1,
+      "duration_ms": 7633
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "reply-4",
+      "state": "completed",
+      "tokens_in": 470,
+      "tokens_out": 1,
+      "duration_ms": 77
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "reply-5",
+      "state": "completed",
+      "tokens_in": 292,
+      "tokens_out": 1,
+      "duration_ms": 62
+    }
+  ],
+  "events": [
+    {
+      "step": "领取",
+      "detail": {
+        "attempt": 1
+      }
+    },
+    {
+      "step": "FunASR 转写语音",
+      "detail": {
+        "seq": 2
+      }
+    },
+    {
+      "step": "合并消息并检索当前资料",
+      "detail": {
+        "memory": "new",
+        "through": 2
+      }
+    },
+    {
+      "step": "合并消息并检索当前资料",
+      "detail": {
+        "memory": "new",
+        "through": 4
+      }
+    },
+    {
+      "step": "完成",
+      "detail": {
+        "reason": null
+      }
+    },
+    {
+      "step": "领取",
+      "detail": {
+        "attempt": 1
+      }
+    },
+    {
+      "step": "完成",
+      "detail": {
+        "reason": null
+      }
+    },
+    {
+      "step": "领取",
+      "detail": {
+        "attempt": 1
+      }
+    },
+    {
+      "step": "合并消息并检索当前资料",
+      "detail": {
+        "memory": "postgres",
+        "through": 5
+      }
+    },
+    {
+      "step": "完成",
+      "detail": {
+        "reason": null
+      }
+    }
+  ]
+}

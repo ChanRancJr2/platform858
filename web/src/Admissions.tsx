@@ -92,7 +92,9 @@ function Dialogue({data,id}:{data:Row;id:string}){
          <small className="receipt" title={reply.receipt}><CheckCheck size={13}/>已模拟送达 · {reply.receipt.slice(-7)}</small>
          {reply.tools?.length>0&&<details className="model-info"><summary>回复依据</summary>
           {reply.facts.case_count>0&&<p>参考同类咨询 {reply.facts.case_count} 段</p>}
-          {reply.tools.map((source:Row,i:number)=><p key={i}>{source.type} {source.tool==='lookup_price'?'· 核对当期班型':''}{source.adopted!=null?(source.adopted?' · 已采用':' · 使用核验原文'):''} {source.id?.slice(0,8)}</p>)}
+          {reply.tools.map((source:Row,i:number)=><p key={i}>{source.type} {source.tool==='lookup_price'?'· 核对当期班型':''}{source.adopted!=null?(source.adopted?' · 已采用':' · 使用核验原文'):''} {source.id?.slice(0,8)}
+           {source.matches?.map((m:Row)=><span key={m.id}> · {m.outcome==='won'?'成交':m.outcome==='lost'?'未成交':'待确认'} {Number(m.score).toFixed(2)}</span>)}
+          </p>)}
          </details>}
         </div></div>}
        </div>

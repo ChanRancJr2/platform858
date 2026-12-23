@@ -29,3 +29,15 @@ def test_duplicate_detection():
     assert bank.similar(a,a)["auto_link"]
     match=bank.similar(a,b)
     assert match["candidate"] and not match["same_parameters"] and not match["auto_link"]
+
+
+def test_min_hash_cannot_authorize_different_formula_or_figure():
+    from copy import deepcopy
+    source=next(q for q in bank.bank() if q["kind"]=="number" and q["topic"]=="sample")
+    other=deepcopy(source)
+    other["answer"]["expr"]="1+1"
+    check=bank.similar(source,other)
+    assert check["candidate"] and not check["formula"] and not check["auto_link"]
+    other=deepcopy(source)
+    other["attributes"]["figure"]="unrelated-figure"
+    assert not bank.similar(source,other)["auto_link"]

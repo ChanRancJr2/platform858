@@ -1,0 +1,39 @@
+{
+  "modules": [
+    {
+      "id": "content",
+      "title": "多渠道内容运营",
+      "tips": 3
+    },
+    {
+      "id": "admissions",
+      "title": "微信 AI 招生顾问",
+      "tips": 3
+    },
+    {
+      "id": "data",
+      "title": "招生与教学数据中心",
+      "tips": 4
+    },
+    {
+      "id": "platform",
+      "title": "大模型服务平台",
+      "tips": 4
+    },
+    {
+      "id": "assessment",
+      "title": "智能组卷与分步评阅",
+      "tips": 3
+    },
+    {
+      "id": "tutor",
+      "title": "858 AI 私教",
+      "tips": 3
+    }
+  ],
+  "direct_tutor": [
+    "#tutor/4be5d310-7a8d-42f7-8b9c-3396567cab4e",
+    "#tutor/4be5d310-7a8d-42f7-8b9c-3396567cab4e"
+  ],
+  "errors": []
+}

@@ -84,7 +84,7 @@ details[open] summary{margin-bottom:12px}
 .point{display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--faint);padding-top:13px;font-size:13px}
 .mark{font-size:36px;line-height:1.3;color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
 .sticky{position:sticky;top:26px;max-height:92dvh;overflow:auto}
-.mastered{display:flex;align-items:center;background:#ecf8f3;color:var(--accent-ink);padding:22px;gap:16px}
+div.mastered{display:flex;align-items:center;background:#ecf8f3;color:var(--accent-ink);padding:22px;gap:16px}
 .mastered h2{color:var(--accent-ink)}
 .mastered p{font-size:13px;margin-top:4px}
 .history{display:flex;flex-direction:column;gap:13px;color:#536870;font-size:13px;list-style:none;padding:0}

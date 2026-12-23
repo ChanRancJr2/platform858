@@ -132,20 +132,56 @@ def setup(c):
     for q in bank():persist(c,q)
 
 
-def similar(one,two):
+def signature(q):
     from datasketch import MinHash
-    def signature(q):
-        text=re.sub(r"\s+","",q["prompt"])
-        m=MinHash(num_perm=128,seed=858)
-        for i in range(max(len(text)-1,1)):m.update(text[i:i+2].encode("utf8"))
-        return m
-    similarity=signature(one).jaccard(signature(two))
-    same_formula=one["topic"]==two["topic"] and one["kind"]==two["kind"]
+    value=re.sub(r"\s+","",q["prompt"])
+    m=MinHash(num_perm=128,seed=858)
+    for i in range(max(len(value)-1,1)):m.update(value[i:i+2].encode("utf8"))
+    return m
+
+
+def similar(one,two,signatures=None):
+    a,b=signatures if signatures else (signature(one),signature(two))
+    similarity=a.jaccard(b)
+    def expression(item):
+        answer=item["answer"]
+        formula=str(answer.get("expr") or answer.get("step") or answer.get("value",""))
+        return item["topic"],item["kind"],answer.get("unit"),re.sub(r"\d+(?:\.\d+)?","N",formula.replace(" ",""))
+    same_formula=expression(one)==expression(two)
     same_numbers=re.findall(r"\d+",one["prompt"])==re.findall(r"\d+",two["prompt"])
-    same_figure=one["attributes"]["figure"]==two["attributes"]["figure"]
+    same_figure=one["attributes"].get("figure")==two["attributes"].get("figure")
     return dict(similarity=round(similarity,4),candidate=similarity>=.45,formula=same_formula,
               same_parameters=same_numbers,same_figure=same_figure,exact=one["fingerprint"]==two["fingerprint"],
               auto_link=similarity>=.45 and same_formula and same_numbers and same_figure)
+
+
+def compare_archive(c,topic,kind):
+    """Assign synthetic source-paper numbers, without adding new questions to the bank."""
+    if topic not in TOPICS or kind not in KINDS:raise ValueError("没有这个专题或题型")
+    records=rows(c,"""SELECT q.id,q.topic,q.kind,q.family,q.attributes,q.prompt,q.answer,q.fingerprint,
+              s.location AS page,v.location AS video FROM question q JOIN source s ON s.id=q.source_id
+              LEFT JOIN source v ON v.active AND v.kind='video' AND v.cohort=s.cohort AND v.course=s.course
+                   AND v.attributes->>'lesson'=s.attributes->>'lesson' AND 'data'=ANY(v.permitted)
+              WHERE q.active AND s.active AND 'data'=ANY(s.permitted) AND q.kind=:kind AND q.topic=:topic
+              AND q.attributes->>'group'='synthetic' ORDER BY q.family,q.id""",topic=topic,kind=kind)
+    signatures={q["id"]:signature(q) for q in records}
+    groups=[[q for q in records if q["attributes"]["variant"]==rev] for rev in (0,1)]
+    comparisons=[]
+    for n,q in enumerate(groups[0],1):
+        candidates=[]
+        for m,peer in enumerate(groups[1],1):
+            score=similar(q,peer,(signatures[q["id"]],signatures[peer["id"]]))
+            if not score["candidate"]:continue
+            candidates.append(dict(number=m,peer=peer["id"],family=peer["family"],
+                                   linked=q["family"]==peer["family"],**score))
+        if not candidates:continue
+        # Candidate generation is blind to the known family. Show the verified mapping separately.
+        ranked=sorted(candidates,key=lambda v:(-v["similarity"],v["peer"]))
+        known=next((v for v in ranked if v["linked"]),None)
+        comparisons.append(dict(id=q["id"],number=n,family=q["family"],page=q["page"],video=q["video"],
+             candidates=len(ranked),best=ranked[0],confirmed=known))
+    return dict(archive="模拟跨届编号",topic=topic,kind=kind,prior=len(groups[0]),current=len(groups[1]),
+                records=len(records),matches=comparisons)
 
 
 class Blueprint(BaseModel):

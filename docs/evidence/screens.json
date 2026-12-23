@@ -46,7 +46,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "多渠道内容运营",
-      "buttons": 19
+      "buttons": 24
     },
     {
       "key": "content",
@@ -54,7 +54,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "多渠道内容运营",
-      "buttons": 19
+      "buttons": 24
     },
     {
       "key": "content",
@@ -62,7 +62,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "多渠道内容运营",
-      "buttons": 19
+      "buttons": 24
     },
     {
       "key": "content",
@@ -70,7 +70,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "多渠道内容运营",
-      "buttons": 19
+      "buttons": 24
     },
     {
       "key": "content",
@@ -78,7 +78,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "多渠道内容运营",
-      "buttons": 19
+      "buttons": 24
     },
     {
       "key": "admissions",
@@ -86,7 +86,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "微信 AI 招生顾问",
-      "buttons": 24
+      "buttons": 28
     },
     {
       "key": "admissions",
@@ -94,7 +94,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "微信 AI 招生顾问",
-      "buttons": 24
+      "buttons": 28
     },
     {
       "key": "admissions",
@@ -102,7 +102,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "微信 AI 招生顾问",
-      "buttons": 24
+      "buttons": 28
     },
     {
       "key": "admissions",
@@ -110,7 +110,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "微信 AI 招生顾问",
-      "buttons": 24
+      "buttons": 28
     },
     {
       "key": "admissions",
@@ -118,7 +118,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "微信 AI 招生顾问",
-      "buttons": 24
+      "buttons": 28
     },
     {
       "key": "data",
@@ -166,7 +166,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "大模型服务平台",
-      "buttons": 10
+      "buttons": 11
     },
     {
       "key": "platform",
@@ -174,7 +174,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "大模型服务平台",
-      "buttons": 10
+      "buttons": 11
     },
     {
       "key": "platform",
@@ -182,7 +182,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "大模型服务平台",
-      "buttons": 10
+      "buttons": 11
     },
     {
       "key": "platform",
@@ -190,7 +190,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "大模型服务平台",
-      "buttons": 10
+      "buttons": 11
     },
     {
       "key": "platform",
@@ -198,7 +198,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "大模型服务平台",
-      "buttons": 10
+      "buttons": 11
     },
     {
       "key": "assessment",
@@ -206,7 +206,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 12
+      "buttons": 15
     },
     {
       "key": "assessment",
@@ -214,7 +214,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 12
+      "buttons": 15
     },
     {
       "key": "assessment",
@@ -222,7 +222,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 12
+      "buttons": 15
     },
     {
       "key": "assessment",
@@ -230,7 +230,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 12
+      "buttons": 15
     },
     {
       "key": "assessment",
@@ -238,7 +238,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 12
+      "buttons": 15
     },
     {
       "key": "tutor",
@@ -246,7 +246,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "858 AI 私教",
-      "buttons": 8
+      "buttons": 15
     },
     {
       "key": "tutor",
@@ -254,7 +254,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "858 AI 私教",
-      "buttons": 8
+      "buttons": 15
     },
     {
       "key": "tutor",
@@ -262,7 +262,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "858 AI 私教",
-      "buttons": 8
+      "buttons": 15
     },
     {
       "key": "tutor",
@@ -270,7 +270,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "858 AI 私教",
-      "buttons": 8
+      "buttons": 15
     },
     {
       "key": "tutor",
@@ -278,7 +278,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "858 AI 私教",
-      "buttons": 8
+      "buttons": 15
     }
   ],
   "failures": []

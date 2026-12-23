@@ -2,15 +2,72 @@
   "version": "2.95.11",
   "samples": [
     {
-      "trace": "ec8fb4b4-6ecb-406d-bcaa-b7da3789cd16",
+      "trace": "e792baab-f89c-4644-a309-41351302e827",
+      "kind": "diagnosis",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "查找讲义与录播，安排复练",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 1
+    },
+    {
+      "trace": "2fe089ee-12e0-45f5-8bad-72793063fafc",
+      "kind": "edit",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "小红书 · 版本 2",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "b7bf1fc1-73a2-4551-b15f-eaa65a872937",
+      "kind": "index",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "生成向量并更新检索索引",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "d569fd89-4e39-47d3-bd30-9106d67d1158",
+      "kind": "ingest",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "运行 Prefect 导入任务",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "4f19a90b-9cae-4a1b-b2ca-44b236536df7",
       "kind": "production",
-      "stages": 35,
+      "stages": 24,
       "spans": [
         "受理",
         "领取",
         "校验输入",
         "选题与制作简报",
         "通过 MCP 检索讲义与录播",
+        "MCP/search_handouts",
         "取材",
         "Supervisor 并行分派",
         "制作.bili",
@@ -20,50 +77,65 @@
         "制作.zhihu",
         "核查出处与稿件结构",
         "正在渲染 · 哔哩哔哩",
+        "哔哩哔哩 · 版本 1",
         "正在渲染 · 抖音",
+        "抖音 · 版本 1",
         "正在渲染 · 小红书",
         "小红书 · 版本 1",
         "正在渲染 · 微信公众号",
         "微信公众号 · 版本 1",
         "正在渲染 · 知乎",
         "知乎 · 版本 1",
-        "中止",
-        "重新排队",
-        "领取",
-        "校验输入",
-        "选题与制作简报",
-        "取材",
-        "制作.bili",
-        "制作.douyin",
-        "核查出处与稿件结构",
-        "正在渲染 · 哔哩哔哩",
-        "哔哩哔哩 · 版本 1",
-        "正在渲染 · 抖音",
-        "抖音 · 版本 1",
         "完成"
       ],
-      "generations": 0
+      "tool_calls": 1,
+      "generations": 5
     },
     {
-      "trace": "41db652a-b06e-41b6-aa71-98418ea50eea",
-      "kind": "ingest",
-      "stages": 10,
+      "trace": "8149fca3-567f-45df-8ff9-c5e73cff6e9b",
+      "kind": "recognize",
+      "stages": 5,
       "spans": [
         "受理",
         "领取",
         "校验输入",
-        "运行 Prefect 导入任务",
-        "中止",
-        "重新排队",
-        "领取",
-        "校验输入",
-        "运行 Prefect 导入任务",
+        "RapidOCR 提取图文",
         "完成"
       ],
+      "tool_calls": 0,
       "generations": 0
     },
     {
-      "trace": "bc170df7-9bdc-4609-9f87-ced3155286ba",
+      "trace": "f6b0bcc8-0fed-4044-8968-65cd784960f8",
+      "kind": "reply",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "合并消息并检索当前资料",
+        "MCP/lookup_price",
+        "完成"
+      ],
+      "tool_calls": 1,
+      "generations": 1
+    },
+    {
+      "trace": "527731d8-fd0a-49cd-a087-9af3b841b022",
+      "kind": "review",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "本机 Qwen 逐点评阅与程序核算",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 1
+    },
+    {
+      "trace": "ed1ef08c-a127-49e0-8c1f-ebc65ed11d5d",
       "kind": "search",
       "stages": 6,
       "spans": [
@@ -74,96 +146,71 @@
         "本地模型组织答案",
         "完成"
       ],
+      "tool_calls": 0,
       "generations": 1
-    },
-    {
-      "trace": "f80db65b-65f8-4d8c-b04f-79181c9c9544",
-      "kind": "reply",
-      "stages": 5,
-      "spans": [
-        "受理",
-        "领取",
-        "校验输入",
-        "合并消息并检索当前资料",
-        "完成"
-      ],
-      "generations": 0
-    },
-    {
-      "trace": "dd357682-fa68-4cdf-99e4-30592b3684a2",
-      "kind": "edit",
-      "stages": 5,
-      "spans": [
-        "受理",
-        "领取",
-        "校验输入",
-        "小红书 · 版本 2",
-        "完成"
-      ],
-      "generations": 0
     }
   ],
   "models": [
     {
       "model": "Qwen2.5-0.5B-Instruct · 本机",
-      "operation": "rag-answer",
+      "operation": "assess-sample-number-3-v1-0",
       "usage": {
         "unit": "TOKENS",
-        "input": 97,
-        "output": 46,
-        "total": 143
+        "input": 232,
+        "output": 1,
+        "total": 233
       }
     },
     {
-      "model": "qwen-flash",
-      "operation": "first-error",
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "diagnosis",
       "usage": {
         "unit": "TOKENS",
-        "input": 347,
-        "output": 331,
-        "total": 678
+        "input": 302,
+        "output": 1,
+        "total": 303
       }
     },
     {
-      "model": "qwen-flash",
-      "operation": "first-error",
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "assess-shift-choice-3-v0-0",
       "usage": {
         "unit": "TOKENS",
-        "input": 400,
-        "output": 84,
-        "total": 484
+        "input": 266,
+        "output": 1,
+        "total": 267
       }
     }
   ],
   "usage": [
     {
       "module": "admissions",
-      "calls": 12,
-      "tokens": 2998,
-      "micro_yuan": "1267"
+      "calls": 49,
+      "tokens": 14460,
+      "micro_yuan": "4302"
     },
     {
       "module": "assessment",
-      "calls": 5,
-      "tokens": 2448,
-      "micro_yuan": "1431"
+      "calls": 28,
+      "tokens": 10365,
+      "micro_yuan": "3809"
     },
     {
       "module": "content",
-      "calls": 6,
-      "tokens": 3892,
-      "micro_yuan": "3641"
+      "calls": 29,
+      "tokens": 11140,
+      "micro_yuan": "8616"
     },
     {
       "module": "platform",
-      "calls": 3,
-      "tokens": 535,
-      "micro_yuan": "736"
+      "calls": 70,
+      "tokens": 8098,
+      "micro_yuan": "1376"
     },
     {
       "module": "tutor",
-      "calls": 2,
-      "tokens": 1162,
+      "calls": 5,
+      "tokens": 2053,
       "micro_yuan": "735"
     }
   ]

@@ -70,6 +70,8 @@ def ingest(run,payload):
             env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,timeout=180,
             creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     if proc.returncode:raise jobs.Conflict("资料导入中断，请检查本机 Prefect 环境")
+    run.update("按备考阶段聚合相似咨询")
+    data.question_index(run.engine)
     with run.engine.connect() as c:return row(c,"SELECT left(batch,12) AS batch,summary FROM intake ORDER BY received DESC LIMIT 1")
 
 

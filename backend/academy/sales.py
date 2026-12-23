@@ -272,7 +272,8 @@ def generate(engine,settings,actor,thread,turns,benchmark=False,*,local_task=Non
     def gather(state):
         f=state["facts"]
         with engine.connect() as c:
-            cases=cases_for(c,f["concern"],thread["person"],turns[-1]["at"])
+            cases=cases_for(c,f["concern"],thread["person"],turns[-1]["at"],
+                            state["line"] if local_task and not benchmark else None)
             sources=choose_assets(c,f,thread,state["line"]) if state["action"]!="cohort" else []
         return dict(cases=cases,sources=sources,prices=[],tools=[])
 
@@ -303,6 +304,9 @@ def generate(engine,settings,actor,thread,turns,benchmark=False,*,local_task=Non
             if ok:body=generated
         elif local_task:
             from .local_model import choose
+            if state["cases"]:
+                state["tools"].append(dict(type="相似咨询重排",
+                    matches=[{k:item[k] for k in ("id","score","outcome")} for item in state["cases"]]))
             options=wordings(body,state["action"],f)
             result=choose(engine,actor,"admissions",local_task,"reply-"+str(state["seq"]),
                      "选出更适合当前考生的自然回复。优先回应最新问题，结合已确认条件和历史案例。",
@@ -357,6 +361,24 @@ def dispatch(c,tid,output,actor):
     return ref
 
 
+def remembered(settings,snapshot):
+    """Load a thread-specific summary only after matching its persisted issuer and turn."""
+    if not snapshot["replies"]:return "new"
+    previous=snapshot["replies"][-1]
+    key=f"sales:{snapshot['id']}:{previous['through']}"
+    try:
+        with Redis.from_url(settings.redis,socket_connect_timeout=2,socket_timeout=2) as cache:
+            raw=cache.get(key)
+            if raw:
+                facts=json.loads(raw)
+                if isinstance(facts,dict) and fingerprint(facts)==fingerprint(previous["facts"]):
+                    snapshot["facts"]=facts
+                    return "redis"
+    except (RedisError,ValueError,TypeError):pass
+    snapshot["facts"]=previous["facts"]
+    return "postgres"
+
+
 def reply(run,payload):
     tid=payload["thread"]
     for _ in range(5):
@@ -371,7 +393,8 @@ def reply(run,payload):
                 transcript=media_text("asr",turn["clip"])
                 with run.engine.begin() as c: transcription(c,tid,turn["seq"],transcript)
                 turn["content"]=transcript
-        run.update("合并消息并检索当前资料",through=turns[-1]["seq"])
+        memory=remembered(run.settings,snapshot)
+        run.update("合并消息并检索当前资料",through=turns[-1]["seq"],memory=memory)
         answer=generate(run.engine,run.settings,run.actor,snapshot,turns,payload.get("benchmark",False),
                         local_task=str(run.item["id"]))
         with run.engine.begin() as c:
@@ -379,10 +402,10 @@ def reply(run,payload):
             receipt=dispatch(c,tid,answer,run.actor)
         if receipt:
             try:
-                with Redis.from_url(run.settings.redis,socket_connect_timeout=2) as cache:
+                with Redis.from_url(run.settings.redis,socket_connect_timeout=2,socket_timeout=2) as cache:
                     cache.set(f"sales:{tid}:{answer['seq']}",json.dumps(answer["facts"]),ex=3600)
             except RedisError: pass
-            return {"thread":tid,"receipt":receipt,"through":answer["seq"]}
+            return {"thread":tid,"receipt":receipt,"through":answer["seq"],"memory":memory}
         run.update("发现新消息，重新匹配")
     raise jobs.Conflict("会话仍在更新，请稍后重试")
 

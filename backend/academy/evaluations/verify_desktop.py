@@ -18,7 +18,7 @@ from ..db import connect, row, rows
 from ..settings import LOCAL, Settings
 
 PROOF = LOCAL / "resume/proof"
-STEPS = "overview retrieval metrics platform import ocr-index production publish sales reconciliation attribution review evidence-path hints retest snapshot shared-learning".split()
+STEPS = "overview retrieval metrics platform import ocr-index production publish sales reconciliation attribution review evidence-path hints retest snapshot families shared-learning tool-receipt".split()
 REQUIRED = Counter(search=1, ingest=1, recognize=1, index=2, production=1,
                    edit=1, reply=4, review=1, diagnosis=1)
 
@@ -178,6 +178,8 @@ def tasks(c,record,cfg):
              (SELECT count(*) FROM job_event WHERE job_id=job.id) AS stages
              FROM job WHERE id=ANY(CAST(:ids AS uuid[])) ORDER BY created_at""",ids=ids)
     require(len(ids)==len(persisted) and all(j["state"]=="succeeded" for j in persisted),"数据库任务状态")
+    require(all(j["tools"]>0 for j in persisted if j["kind"]=="production") and
+            any(j["tools"]>0 for j in persisted if j["kind"]=="reply"),"任务链上的 MCP 回执")
     calls=rows(c,"""SELECT a.trace,r.module,r.operation,r.model,r.state,r.duration_ms,
               r.tokens_in,r.tokens_out,r.cost_micro_yuan FROM audit a JOIN call_receipt r ON a.entity=r.id::text
               WHERE a.trace=ANY(:ids) AND a.action='local.completed' ORDER BY r.started_at""",ids=ids)

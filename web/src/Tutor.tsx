@@ -91,16 +91,36 @@ function Detail({plan}:{plan:Row}){
  </div>
 }
 export function Tutor({data}:{data:Row;openTask:(id:string)=>void}){
- const {route,session}=useDesk()
+ const {route,session,role,notice}=useDesk()
+ const {act,pending,track}=useAction()
  const [person,setPerson]=useState("")
+ const [demo,setDemo]=useState(false)
+ const startDemo=()=>act(async()=>{
+    const paper=await api('/assessment/papers',{key:'tutor-standalone-v1',name:'私教体验 · 模拟练习',
+       formal:false,roster:['S02'],blueprint:{topics:['sample'],choice:0,number:1,proof:0,total:3,minutes:6,difficulty:3}})
+    if(paper.status!=='feasible')throw Error("本次练习暂时无法组卷，请检查题库")
+    const r=await api('/assessment/papers/'+paper.id+'/submissions',{answers:{[paper.selected[0]]:"0 s"},person:'S02'})
+    await track(r.job)
+    return await api('/assessment/submissions/'+r.id)
+ },s=>{
+    setDemo(false)
+    setPerson("")
+    if(s.plans.length){go("tutor",s.plans[0].id);notice("已从模拟练习生成复习计划")}
+    else{go("assessment",s.id,"graded");notice("请先核对模型意见并完成教师签分")}
+ })
  const current=data.plans.filter((p:Row)=>p.state!=='superseded'&&(!person||p.person===person))
  const chosen=current.find((p:Row)=>p.id===route.id)??current[0]
  const people=Array.from(new Map<string,string>(data.plans.map((p:Row)=>[p.person,p.learner])).entries())
  return <>
    <Heading title="858 AI 私教" desc="回看原答，查看学习建议，完成复练和独立复测。">
+    {role==="admin"&&<button onClick={()=>setDemo(true)}><GraduationCap size={16}/>体验模拟答卷</button>}
     {people.length>1&&<select aria-label="筛选学员" value={person} onChange={e=>setPerson(e.target.value)}><option value="">全部学员</option>{people.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>}
     <button onClick={()=>go('assessment')}>前往组卷与评阅 <ArrowRight size={15}/></button>
    </Heading>
+   {demo&&<Modal title="体验模拟答卷" onClose={()=>setDemo(false)}><div className="pad stack">
+     <p>使用演示学员的一份模拟作答，运行组卷系统和本机模型评阅。系统将据此创建复习计划。重复打开会沿用同一份记录。</p>
+     <Submit waiting={pending} onClick={startDemo}>提交模拟练习</Submit>
+   </div></Modal>}
    <LearningSummary report={data.learning}/>
    {chosen?<div className="split">
     <Panel title="学习计划" tools={<small>{current.length} 项</small>}><div className="list">{current.map((p:Row)=><Item key={p.id} active={p.id===chosen.id} onClick={()=>go('tutor',p.id)}>

@@ -61,15 +61,16 @@ def options(c,works=None):
     proposals=[]
     for topic,(title,*_) in COURSE.items():
         tag={"conv":"基础薄弱","sample":"时间安排","shift":"课后指导"}[topic]
-        concern=next((x for x in concerns if x["concern"]==tag),dict(stage="基础阶段",total=0))
+        concern=max((x for x in concerns if x["concern"]==tag),key=lambda x:x["total"]+x["nearby"],
+                    default=dict(stage="基础阶段",total=0,nearby=0))
         feedback=sum(x["total"] for x in outcomes if x["concern"]==tag)
         mistakes=sum(x["total"] for x in missed if x["topic"]==topic)
         traffic=sum(x["qualified"] for x in works if x["topic"]==topic)
         proposals.append(dict(topic=topic,headline=title,stage=concern["stage"],concern=tag,
            audience={"conv":"第一次学卷积的同学","sample":"晚上备考的在职考生","shift":"常把移动方向看反的同学"}[topic],
            aim={"conv":"试看端点与重叠区间演示","sample":"领取一周学习计划","shift":"独立完成一道换题练习"}[topic],
-           reason=f"{concern['total']} 个同类咨询 · {feedback} 条待解决顾虑 · {mistakes} 次关联错因 · 作品带来 {traffic} 位有效咨询",
-           score=concern["total"]+feedback*2+mistakes+traffic))
+           reason=f"{concern['total']} 个同类咨询，合并 {concern['nearby']} 条近似问法 · {feedback} 条待解决顾虑 · {mistakes} 次关联错因 · 作品带来 {traffic} 位有效咨询",
+           score=concern["total"]+concern["nearby"]+feedback*2+mistakes+traffic))
     return sorted(proposals,key=lambda r:-r["score"])
 
 
