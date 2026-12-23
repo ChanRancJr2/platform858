@@ -87,17 +87,23 @@ def initialize(engine):
 
 
 def consume(engine,settings,stop,lane):
+    from .delivery import OFFLINE,relay,application
+    broker=application(settings) if lane=="batch" else None
     last=0
+    excluded=()
     while not stop.is_set():
         try:
-            if time.monotonic()-last>=4:
+            if time.monotonic()-last>=(.6 if broker else 4):
                 with Redis.from_url(settings.redis,socket_connect_timeout=2,socket_timeout=2) as cache:
                     cache.set("course858:worker:"+lane,str(os.getpid()),ex=600)
+                    if broker:
+                        excluded=OFFLINE if relay(engine,broker,cache) else ()
                 last=time.monotonic()
-            if not jobs.run_once(engine,settings,lane,HANDLERS):stop.wait(.32 if lane=="live" else .65)
+            if not jobs.run_once(engine,settings,lane,HANDLERS,exclude=excluded):stop.wait(.32 if lane=="live" else .65)
         except Exception:
             traceback.print_exc()
             stop.wait(2)
+    if broker:broker.close()
 
 
 def main():

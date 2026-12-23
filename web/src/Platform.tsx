@@ -40,6 +40,7 @@ function Evaluation({data}:{data:Row}){
  const [metric,setMetric]=useState<Row>()
  return <>
   <Panel title="小样本评测" tools={<small>{data.tests.length} 项已记录</small>}>
+   <div className="pad"><small>本页使用合成业务数据。人工动作和学习表现为模拟值。可查看每项口径并导出原始记录。</small></div>
    {data.tests.length?<Table headers={["编号","指标","对照结果","样本",""]}>{data.tests.map((r:Row)=><tr key={r.code}><td>{r.code}</td><td>{r.results.title}</td><td className="sentence">{r.results.summary}</td><td>{r.results.n}</td><td><button className="link" onClick={()=>setMetric(r)}>口径</button></td></tr>)}</Table>:<Empty>尚未载入评测记录。</Empty>}
   </Panel>
   {t&&<Panel title="错因分类 · 本机 LoRA" tools={<Pill state="good">{t.device.toUpperCase()}</Pill>}>
@@ -50,7 +51,14 @@ function Evaluation({data}:{data:Row}){
    </div>
    <Table headers={["测试编号","参考标签","直接提示","检索增强","LoRA"]}>{t.tested.map((id:string,i:number)=><tr key={id}><td>{id}</td><td>{t.labels[t.gold[i]]}</td>{['prompt','rag','lora'].map(k=><td key={k}><Pill state={t[k].predictions[i]===t.gold[i]?'ok':'review'}>{t.labels[t[k].predictions[i]]}</Pill></td>)}</tr>)}</Table>
   </Panel>}
-  {metric&&<Modal title={metric.code+"　"+metric.results.title} onClose={()=>setMetric(undefined)}><div className="pad stack"><p>{metric.results.method}</p><p className="note">{metric.results.summary}</p><small>{metric.results.source} · {time(metric.recorded_at)}</small></div></Modal>}
+  {metric&&<Modal title={metric.code+"　"+metric.results.title} onClose={()=>setMetric(undefined)}><div className="pad stack">
+    <p className="note">{metric.results.summary}</p>
+    <p>{metric.results.method}</p>
+    <ul className="metric-notes">{metric.results.notes?.map((line:string)=><li key={line}>{line}</li>)}</ul>
+    <small>{metric.results.source} · {time(metric.recorded_at)}</small>
+    <div className="between wrap"><small>{metric.results.rows} 条记录 · {metric.results.sha256?.slice(0,12)}</small>
+     <a className="link" href={'/api/platform/evidence/'+metric.code} download>导出逐条记录</a></div>
+  </div></Modal>}
  </>
 }
 

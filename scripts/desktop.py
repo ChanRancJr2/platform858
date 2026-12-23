@@ -91,7 +91,7 @@ def health(retries=1):
         for _ in range(retries):
             try:
                 state=c.get("/api/health").raise_for_status().json()
-                if state["ok"] and state["redis"] and state["live"] and state["batch"] and active("worker") and active("api"):
+                if all(state[k] for k in ("ok","redis","live","batch","celery")) and all(active(n) for n in ("api","worker","celery")):
                     return state
             except (httpx.HTTPError,ValueError,KeyError):pass
             if retries>1:time.sleep(.7)
@@ -122,7 +122,7 @@ def check():
         version=traces.get("/api/public/health").raise_for_status().json()["version"]
         traces.get("/api/public/projects").raise_for_status()
         print("通过　Langfuse",version)
-    print(f"通过　数据库 {state['version']}，Redis，Elasticsearch {n} 个片段，在线与后台队列")
+    print(f"通过　数据库 {state['version']}，Redis，Elasticsearch {n} 个片段，在线队列与 Celery 后台任务")
 
 
 def bootstrap():
@@ -134,7 +134,10 @@ def bootstrap():
     e=connect(cfg)
     with e.connect() as c:
         intake=row(c,"SELECT count(*) AS n FROM intake")["n"]
+        scores=row(c,"SELECT count(DISTINCT code) AS n FROM experiment")["n"]
         missing=row(c,"SELECT count(*) AS n FROM chunk k JOIN source s ON s.id=k.source_id WHERE s.active AND k.embedding IS NULL")["n"]
+    if scores<11 and (ROOT/"docs/evidence/metrics.json").is_file():
+        invoke("evaluations.report","--verify","--publish")
     if not intake:
         py=LOCAL/"flow"/("Scripts/python.exe" if os.name=="nt" else "bin/python")
         invoke("data_flow",python=py)
@@ -151,7 +154,7 @@ def main():
     opts=parser.parse_args()
     STATE.mkdir(parents=True,exist_ok=True)
     if opts.action=="status":
-        for n in ("api","worker"):print(n,"运行中" if active(n) else "已停止")
+        for n in ("api","worker","celery"):print(n,"运行中" if active(n) else "已停止")
         if CONFIG.exists() and not opts.existing:docker("status")
     if opts.action in ("stop","restart"):
         for n in ("api","worker","celery"):stop(n)
@@ -166,7 +169,7 @@ def main():
                     raise RuntimeError("工作台端口被其他程序占用，未接管")
             except OSError:pass
         if not opts.existing:bootstrap()
-        for n in ("worker","api"):start(n)
+        for n in ("celery","worker","api"):start(n)
         health(90)
         print(cfg.origin,flush=True)
         if not opts.no_open:webbrowser.open(cfg.origin)

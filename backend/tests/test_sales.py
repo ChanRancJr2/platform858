@@ -17,6 +17,10 @@ def test_route():
     assert sales.decide(other)=="clarify"
     assert sales.decide(sales.extract(other,[{"content":"中途卡住"}]))=="compare"
     assert sales.decide(sales.extract(facts,[{"content":"我要报名"}]))=="confirm"
+    assert "budget" not in sales.extract({},[{"content":"原来 860 元的优惠还有效吗"}])
+    known=sales.extract(facts,[{"content":"我确认报 2027 届"}])
+    assert "哪一届" not in sales.decide_text(known,"confirm",[],[],[])
+    assert sales.extract(facts,[{"content":"之前说 860 元，预算改为 1800 元"}])["budget"]==1800
 
 
 def test_dont_forward_private_instructions_or_wrong_prices():

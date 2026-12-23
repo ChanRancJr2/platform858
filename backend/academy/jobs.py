@@ -47,14 +47,17 @@ def submit(c,actor,module,kind,key,payload,lane="batch"):
     return str(uid)
 
 
-def claim(c,lane,uid=None):
+def claim(c,lane,uid=None,*,only=None,exclude=()):
     item=row(c,"""WITH candidate AS (
         SELECT id FROM job WHERE lane=:lane AND (CAST(:uid AS uuid) IS NULL OR id=CAST(:uid AS uuid))
+          AND kind<>ALL(CAST(:exclude AS text[]))
+          AND (CAST(:only AS text[]) IS NULL OR kind=ANY(CAST(:only AS text[])))
           AND (state='queued' OR (state='running' AND lease_until<clock_timestamp()))
           ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
         ) UPDATE job j SET state='running',attempt=attempt+1,lease=gen_random_uuid(),
            lease_until=clock_timestamp()+interval '120 seconds',updated_at=clock_timestamp()
-           FROM candidate WHERE j.id=candidate.id RETURNING j.*""",lane=lane,uid=uid)
+           FROM candidate WHERE j.id=candidate.id RETURNING j.*""",lane=lane,uid=uid,
+           only=list(only) if only is not None else None,exclude=list(exclude))
     if not item: return None
     if item["attempt"]>4:
         finish(c,item,"blocked",error="多次中断，需手动检查回执")
@@ -131,9 +134,9 @@ def pulse(engine,item,stop):
             if result.rowcount!=1: break
 
 
-def run_once(engine,settings,lane,handlers,uid=None):
+def run_once(engine,settings,lane,handlers,uid=None,*,only=None,exclude=()):
     with engine.begin() as c:
-        item=claim(c,lane,uid)
+        item=claim(c,lane,uid,only=only,exclude=exclude)
     if not item: return False
     stop=Event()
     heartbeat=Thread(target=pulse,args=(engine,item,stop),daemon=True)

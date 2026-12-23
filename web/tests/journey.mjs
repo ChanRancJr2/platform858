@@ -58,6 +58,17 @@ try{
    await p.keyboard.press("Escape")
    await press("评测结果")
    await shown("宏平均 F1")
+   const metrics=p.locator("tr").filter({hasText:/M\d\d/})
+   assert.equal(await metrics.count(),11)
+   await press("口径",metrics.filter({hasText:"M08"}))
+   await shown("超过 30 秒")
+   const evidence=p.waitForEvent("download")
+   await p.getByRole('link',{name:"导出逐条记录"}).click()
+   const report=await evidence
+   assert.equal(report.suggestedFilename(),"M08.jsonl")
+   assert.ok((await stat(await report.path())).size>1000)
+   await done("metrics",true)
+   await p.keyboard.press("Escape")
    await done("platform")
  }
  if(include("data")){
@@ -156,7 +167,14 @@ try{
    await p.getByLabel("评阅方式").selectOption('exam')
    const choices=p.locator("dialog input[type=checkbox]")
    await choices.first().uncheck()
-   for(let i=4;i<await choices.count();i++)await choices.nth(i).uncheck()
+   const learner=include("sales")?student:"S04"
+   const selected=p.getByRole("checkbox",{name:learner,exact:true})
+   await selected.waitFor()
+   for(let i=3;i<await choices.count();i++){
+     const box=choices.nth(i)
+     if((await box.locator('..').innerText()).trim()!==learner)await box.uncheck()
+   }
+   assert.ok(await selected.isChecked())
    await press("求解并分配")
    await p.locator('.panel-head h2').filter({hasText:title}).waitFor()
    await press('填入模拟作答')

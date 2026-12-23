@@ -1,0 +1,63 @@
+{
+  "type": "Celery solo / Redis acknowledgements / PostgreSQL",
+  "visibility_s": 3,
+  "test_lease_s": 1,
+  "initial": {
+    "state": "running",
+    "attempt": 1
+  },
+  "exit_code": 73,
+  "unacked": 1,
+  "recovered": {
+    "delivery": "83421f8a-0a6b-444d-884a-bf56341c97bd",
+    "redelivered": true,
+    "claimed": true
+  },
+  "duplicate": {
+    "delivery": "ce982e5e-ef4d-4ec7-90ac-e85c39f7ad15",
+    "redelivered": false,
+    "claimed": false
+  },
+  "final": {
+    "state": "succeeded",
+    "attempt": 2,
+    "result": {
+      "checkpoint": true
+    }
+  },
+  "receipts": 1,
+  "events": [
+    {
+      "step": "受理",
+      "state": "queued"
+    },
+    {
+      "step": "领取",
+      "state": "running"
+    },
+    {
+      "step": "校验输入",
+      "state": "running"
+    },
+    {
+      "step": "已提取资料",
+      "state": "completed"
+    },
+    {
+      "step": "恢复",
+      "state": "running"
+    },
+    {
+      "step": "校验输入",
+      "state": "running"
+    },
+    {
+      "step": "已提取资料",
+      "state": "reused"
+    },
+    {
+      "step": "完成",
+      "state": "succeeded"
+    }
+  ]
+}

@@ -57,7 +57,7 @@
 
 ### 04　大模型服务平台
 
-复用现有授权检索、调用编号、预算和任务记录。`gateway.py:1` 标明进程内模拟。`bge.py:41` 与 `local_process.py:145` 当前拒绝本地推理。历史模型小样单列，后续要验证四个应用实际接入新平台。
+四个应用共享检索、模型网关、调用编号、预算与任务记录。已保留[双模型流式测试](evidence/model-streams.json)、[中断重投](evidence/queue-recovery.json)以及[本轮测量与复现说明](evidence/measurements.md)。
 
 | 工作项 | 通过条件 |
 |---|---|

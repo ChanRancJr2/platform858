@@ -105,7 +105,7 @@ def gradebook(c,user):
         WHERE (CAST(:who AS text) IS NULL OR s.person=:who) AND s.paper_id=ANY(CAST(:papers AS uuid[]))
         ORDER BY s.created_at DESC""",who=who,papers=[str(p["id"]) for p in papers])
     for p in papers:p["submissions"]=[g for g in grades if g["paper_id"]==p["id"]]
-    return dict(papers=papers,pool=row(c,"""SELECT count(*) AS n,count(DISTINCT family) AS families
+    return dict(papers=papers,learning=data.learning(c,who),pool=row(c,"""SELECT count(*) AS n,count(DISTINCT family) AS families
         FROM question WHERE active"""),roster=rows(c,"""SELECT r.person,coalesce(a.display_name,r.person) AS name
          FROM roster r LEFT JOIN account a ON a.id=r.person WHERE r.active AND r.cohort=:y
          AND (CAST(:who AS text) IS NULL OR r.person=:who) ORDER BY r.person""",y=YEAR,who=who))
@@ -121,7 +121,7 @@ def plans(c,user):
          WHERE CAST(:who AS text) IS NULL OR i.person=:who
          GROUP BY i.id,q.topic,s.id,p.name,a.display_name
          ORDER BY i.created_at DESC LIMIT 100""",who=who)
-    return dict(plans=items)
+    return dict(plans=items,learning=data.learning(c,who))
 
 
 READ={"content":productions,"admissions":admissions,"data":centre,"platform":platform,

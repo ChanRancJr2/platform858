@@ -137,6 +137,25 @@ def write(run,ch,brief):
     return result
 
 
+def proofread(candidate):
+    validated=Draft.model_validate(candidate)
+    copy=validated.title+" "+validated.body+" "+" ".join(x.title+" "+x.text for x in validated.cards)
+    if re.search(r"保证录取|保过|百分之百|https?://",copy):raise ValueError("不当宣传")
+    return validated
+
+
+def finalize(candidate,aim):
+    """Fit formulas in a card without cutting a sentence or losing a unit."""
+    copy={**candidate,"cards":[dict(card) for card in candidate["cards"]]}
+    for card in copy["cards"]:
+        if len(card["text"])>48:
+            card["text"]=re.sub(r"\s*([=+<>×÷/])\s*",r"\1",card["text"])
+    if aim and aim not in copy["body"]:
+        copy["body"]=copy["body"].rstrip()+"\n\n"+aim.strip().rstrip("。")+"。"
+    proofread(copy)
+    return copy
+
+
 def verify_sources(c,ids,module="content",lock=False):
     if not ids: raise PermissionError("没有可用来源")
     found=rows(c,"""SELECT id FROM source WHERE id=ANY(CAST(:ids AS uuid[]))
@@ -235,9 +254,7 @@ def production(run,payload):
         run.update("核查出处与稿件结构")
         for ch,candidate in state["candidates"].items():
             try:
-                validated=Draft.model_validate(candidate)
-                if re.search(r"保证录取|保过|百分之百|https?://",validated.body): raise ValueError("不当宣传")
-                outputs[ch]=candidate
+                outputs[ch]=finalize(candidate,project["aim"])
             except ValueError: errors[ch]="校对未通过"
         return {"candidates":outputs,"failures":errors}
 

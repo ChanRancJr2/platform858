@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, CircleHelp, ClipboardCheck, FileCheck2, Plus, Printer, ScanLine, Signature, Upload} from 'lucide-react'
 import {api, Busy, Empty, Failure, go, Heading, Item, key, kinds, Modal, Panel, Pill, Stats, Submit, Table, time, upload, useAction, useDesk, useResource} from './core'
 import type {Row} from './core'
+import {LearningSummary} from './core'
 
 function Create({data,close}:{data:Row;close:()=>void}){
  const {act,pending}=useAction()
@@ -156,6 +157,7 @@ export function Assessment({data}:{data:Row;openTask:(id:string)=>void}){
  if(route.tab==="graded"&&route.id)return <Review key={route.id} id={route.id}/>
  return <>
   <Heading title="智能组卷与分步评阅" desc="根据题型、考点、分值与时间组卷，保留作答、评分点和签分记录。">{role!=="student"&&<button className="primary" onClick={()=>setAdding(true)}><Plus size={16}/>智能组卷</button>}</Heading>
+  <LearningSummary report={data.learning}/>
   {p?<div className="split paper-layout"><Panel title="试卷" tools={<small>{data.papers.length} 份</small>} className="no-print"><div className="list">{data.papers.map((q:Row)=><Item key={q.id} active={p.id===q.id} onClick={()=>go('assessment',q.id)}>
     <b>{q.name}</b><small>{time(q.created_at)} · {q.formal?"正式测验":"练习"}</small><small>{q.submissions.length} / {q.roster.length} 已交</small>
    </Item>)}</div></Panel>

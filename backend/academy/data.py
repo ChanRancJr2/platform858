@@ -154,7 +154,7 @@ def snapshot(c,cutoff):
     stats=rows(c,"""WITH assigned AS (
         SELECT p.id AS paper,unnest(p.roster) AS person FROM paper p WHERE p.created_at<=:cutoff
     ), last AS (
-        SELECT DISTINCT ON (s.paper_id,s.person) s.paper_id,s.person,s.id,s.version,s.state
+        SELECT DISTINCT ON (s.paper_id,s.person) s.paper_id,s.person,s.id,s.version,s.state,s.round
         FROM submission s WHERE s.created_at<=:cutoff
         ORDER BY s.paper_id,s.person,s.round DESC
     ) SELECT a.person,a.paper::text AS paper,CASE
@@ -165,7 +165,7 @@ def snapshot(c,cutoff):
             AND i.correct AND i.hint>0 AND i.created_at<=:cutoff) THEN '提示后订正'
         WHEN EXISTS (SELECT 1 FROM practice p WHERE p.submission_id=g.submission_id AND p.version=g.version
              AND p.created_at<=:cutoff) THEN '答错'
-        ELSE '独立答对' END AS state, g.points,g.version
+        ELSE '独立答对' END AS state, g.points,g.version,s.round
         FROM assigned a LEFT JOIN last s ON s.paper_id=a.paper AND a.person=s.person
         LEFT JOIN LATERAL (SELECT * FROM grade WHERE submission_id=s.id AND final AND issued_at<=:cutoff
           ORDER BY version DESC LIMIT 1) g ON true
@@ -176,3 +176,17 @@ def snapshot(c,cutoff):
                ON CONFLICT(kind,cutoff,digest) DO UPDATE SET digest=excluded.digest RETURNING id""",
                t=cutoff,d=d,x=Jsonb(data))
     return dict(id=str(ident["id"]),digest=d[:12],cutoff=cutoff,**data)
+
+
+STATES=("未交","待评","答错","提示后订正","独立答对")
+
+
+def learning(c,person=None,report_id=None):
+    report=row(c,"""SELECT id,digest,cutoff,data FROM report WHERE kind='learning'
+          AND (CAST(:id AS uuid) IS NULL OR id=CAST(:id AS uuid))
+          ORDER BY cutoff DESC,recorded_at DESC,id LIMIT 1""",id=report_id)
+    if not report:return None
+    population=[i for i in report["data"]["people"] if person is None or i["person"]==person]
+    counts=Counter(r["state"] for r in population)
+    return dict(id=str(report["id"]),digest=report["digest"][:12],cutoff=report["cutoff"].isoformat(),
+                denominator=len(population),counts={key:counts[key] for key in STATES},scope="个人" if person else "全班")

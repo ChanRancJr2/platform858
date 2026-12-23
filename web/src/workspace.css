@@ -98,3 +98,11 @@ details[open] summary{margin-bottom:12px}
 @media(max-width:710px){.chat-grid{grid-template-columns:1fr}.list{display:flex;max-height:none;overflow:auto;scrollbar-width:thin}.list button.item{border:0;border-bottom:3px solid transparent;padding:11px 14px;width:180px;flex:none;align-items:flex-start}.list button.item.active{border-color:var(--accent)}.list button.item+.item{border-left:1px solid var(--line)}.list button.item svg{display:none}.list button.item b,.list button.item small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.list button.item small{font-size:11px}.list+.pad{display:none}.study-links{flex-direction:column}.chat{height:76dvh;min-height:520px}.bubble>div{max-width:88%;padding:8px 11px}.chat .panel-head small{display:block}.profile-pane dl{display:flex}.search-form button{padding-inline:14px}.chips{gap:4px}.chips button{font-size:11px;padding-inline:7px;min-height:25px}.thumbs{gap:6px}.thumbs img{height:80px}.works>.tabs button{font-size:13px}.paper-layout .panel-head{flex-wrap:wrap}}
 @media(max-width:410px){.services{grid-template-columns:1fr}.grid3.brief-options{grid-template-columns:1fr}.brief-options button{padding:9px 12px}.panel .tabs{padding-inline:14px}.composer .tools{max-width:164px}.tools label.check{font-size:11px}.chat .panel-head small{display:none}}
 @media print{.paper-layout,.review-grid{display:block}.question,.answer,.point{break-inside:avoid}.answer input:placeholder-shown::placeholder{color:transparent}.answer input{height:80px}}
+
+.learning-summary {padding: 12px 18px; margin-bottom: 16px; font-size: 13px;}
+.learning-summary summary {cursor: pointer; font-weight: 550; line-height: 1.85;}
+.learning-summary small {margin-inline-start: 12px; font-weight: 400;}
+.learning-summary .row {gap: 20px; margin-top: 10px;}
+
+.metric-notes {margin:0;padding-left:20px;font-size:13px;color:var(--muted);line-height:1.85;overflow-wrap:anywhere;}
+.metric-notes li + li {margin-top:6px;}

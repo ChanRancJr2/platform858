@@ -121,6 +121,14 @@ export function Stats({entries}:{entries:[string,ReactNode,string?][]}){return <
 export function Heading({title,desc,children}:{title:string;desc:string;children?:ReactNode}){
   return <div className="page-head"><div><h1>{title}</h1><p>{desc}</p></div><div className="row">{children}</div></div>
 }
+
+export function LearningSummary({report}:{report?:Row}){
+ if(!report)return null
+ return <details className="panel learning-summary">
+  <summary>{report.scope}学情 · 截至 {time(report.cutoff)} <small>共 {report.denominator} 次应交 · 快照 {report.digest}</small></summary>
+  <div className="row wrap">{Object.entries(report.counts).map(([state,n])=><span key={state}>{state} <b>{String(n)} / {report.denominator}</b></span>)}</div>
+ </details>
+}
 export function Submit({children,waiting=false,disabled=false,onClick}:{children:ReactNode;waiting?:boolean;disabled?:boolean;onClick?:()=>void}){
   return <button className="primary" type={onClick?"button":"submit"} disabled={waiting||disabled} onClick={onClick}>{waiting&&<LoaderCircle className="spin" size={16}/>}{children}</button>
 }

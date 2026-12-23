@@ -29,6 +29,6 @@
 
 ## 复现与证据
 
-[功能与验证清单](docs/acceptance.md) · [基础服务](docs/evidence/foundation.md) · [制作和招生](docs/evidence/production.md) · [组卷和私教](docs/evidence/assessment.md) · [桌面端验证](docs/evidence/desktop.md)
+[功能与验证清单](docs/acceptance.md) · [基础服务](docs/evidence/foundation.md) · [制作和招生](docs/evidence/production.md) · [组卷和私教](docs/evidence/assessment.md) · [桌面端验证](docs/evidence/desktop.md) · [11 项小样本评测](docs/evidence/measurements.md)
 
 演示只使用合成资料和模拟渠道，不接入真实交易或对外发布。常规页面只调用本地服务。云端基准程序需要独立的文本样本、模型、调用次数与预算确认，安装和普通启动均不会执行。小样本结果不能代替生产效果。

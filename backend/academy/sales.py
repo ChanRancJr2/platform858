@@ -101,10 +101,13 @@ def extract(previous,messages):
     if "周末" in line:facts["available"]="周末"
     if re.search("基础(差|弱|薄弱|不好)|零基础",line):facts["level"]="基础薄弱"
     if re.search("推导|中途",line):facts["obstacle"]="推导中断"
-    if "方法" in line:facts["obstacle"]="选择方法"
+    if "方法" in line and not re.search("中途|推导",line):facts["obstacle"]="选择方法"
     normalized=line.replace("一千二百","1200").replace("一千五百","1500").replace("两千","2000")
-    money=re.findall(r"(?:预算|最多|不超|只有|降到|带了|改成|改为)\D{0,6}(\d{3,5})|(\d{3,5})(?:元|块)",normalized)
-    if money: facts["budget"]=int(next(x for x in money[-1] if x))
+    # A referenced fee (especially a past promotion) is not necessarily a spending limit.
+    money=re.findall(r"(?:预算|最多|不超|只有|降到|带了|改成|改为)\D{0,6}(\d{3,5})(?!\d|年|届)",normalized)
+    if money:facts["budget"]=int(money[-1])
+    elif re.fullmatch(r"\s*\d{3,5}\s*(?:元|块)[。！]?\s*",normalized):
+        facts["budget"]=int(re.search(r"\d+",normalized)[0])
     cohort=re.findall(r"(20\d{2})\s*[届年]",line)
     if cohort: facts["cohort"]=int(cohort[-1])
     for code,keyword in (("starter","基础班"),("plus","强化班"),("mentor","督学班")):
@@ -194,7 +197,8 @@ def decide_text(facts,action,prices,cases,sources):
         else:
             reply.append("目前没有符合这笔预算的班型，可以先看免费试听。")
     elif action=="confirm":
-        reply.append("先核对一下，你准备报哪一届、哪个班型？")
+        missing=[label for key,label in (("cohort","哪一届"),("group","哪个班型")) if not facts.get(key)]
+        reply.append("先核对一下，你准备报"+"、".join(missing)+"？")
     elif action=="cohort": reply.append("这一届暂无已核准的班型资料，我会转给顾问核实。")
     elif action=="ask": reply.append("你目前最想先解决的是学习时间、基础，还是课后的答疑？")
     return "\n".join(reply)
@@ -244,14 +248,23 @@ def generate(engine,settings,actor,thread,turns,benchmark=False):
         return {"action":decide(state["facts"])}
 
     def gather(state):
-        prices,tools=[],[]
         f=state["facts"]
         with engine.connect() as c:
             cases=cases_for(c,f["concern"],thread["person"],turns[-1]["at"])
             sources=choose_assets(c,f,thread,state["line"]) if state["action"]!="cohort" else []
-        if state["action"] in ("compare","join"):
-            prices,tools=invoke_price(engine,settings,actor,state,benchmark)
-        return dict(cases=cases,sources=sources,prices=prices,tools=tools)
+        return dict(cases=cases,sources=sources,prices=[],tools=[])
+
+    def next_action(state):
+        if state["action"] in ("compare","join") and not state["prices"]:
+            return "price"
+        return "compose"
+
+    def price(state):
+        prices,tools=invoke_price(engine,settings,actor,state,benchmark)
+        expected=state["facts"].get("cohort",YEAR)
+        if not prices or any(x["cohort"]!=expected or x["price"]<=0 for x in prices):
+            raise jobs.Conflict("未取得可用的当期报价")
+        return dict(prices=prices,tools=tools)
 
     def respond(state):
         f=state["facts"]
@@ -275,12 +288,17 @@ def generate(engine,settings,actor,thread,turns,benchmark=False):
     graph.add_node("understand",understand)
     graph.add_node("router",route)
     graph.add_node("facts",gather)
+    graph.add_node("price",price)
+    graph.add_node("observe",lambda s:{"tools":s["tools"]+[{"type":"ReAct","tool":"lookup_price",
+                 "observation":len(s["prices"]),"next":next_action(s)}]})
     graph.add_node("compose",respond)
     graph.add_edge(START,"understand")
     graph.add_edge("understand","router")
     graph.add_conditional_edges("router",lambda ctx:ctx["action"],{
             a:"facts" for a in ("ask","clarify","confirm","join","trial","cohort","compare")})
-    graph.add_edge("facts","compose")
+    graph.add_conditional_edges("facts",next_action,{"price":"price","compose":"compose"})
+    graph.add_edge("price","observe")
+    graph.add_conditional_edges("observe",next_action,{"price":"price","compose":"compose"})
     graph.add_edge("compose",END)
     return graph.compile().invoke({})
 

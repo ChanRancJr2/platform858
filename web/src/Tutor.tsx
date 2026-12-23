@@ -2,6 +2,7 @@ import {useState,useEffect} from 'react'
 import {ArrowRight, BookOpen, CheckCircle2, ChevronRight, CircleHelp, GraduationCap, Lightbulb, PlayCircle, Save, Send, TimerReset, UserRoundCheck} from 'lucide-react'
 import {api,Busy,Empty,Failure,go,Heading,Item,key,Modal,Panel,Pill,Submit,time,useAction,useDesk,useResource} from './core'
 import type {Row} from './core'
+import {LearningSummary} from './core'
 import {Question,fieldHelp} from './Assessment'
 
 function Guidance({plan,reload}:{plan:Row;reload:()=>void}){
@@ -94,6 +95,7 @@ export function Tutor({data}:{data:Row;openTask:(id:string)=>void}){
     {people.length>1&&<select aria-label="筛选学员" value={person} onChange={e=>setPerson(e.target.value)}><option value="">全部学员</option>{people.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>}
     <button onClick={()=>go('assessment')}>前往组卷与评阅 <ArrowRight size={15}/></button>
    </Heading>
+   <LearningSummary report={data.learning}/>
    {chosen?<div className="split">
     <Panel title="学习计划" tools={<small>{current.length} 项</small>}><div className="list">{current.map((p:Row)=><Item key={p.id} active={p.id===chosen.id} onClick={()=>go('tutor',p.id)}>
       <b>{p.learner} · {session.topics[p.topic]}</b><small>{p.mistake} · {p.turns} 次记录</small><small>{p.name}</small>

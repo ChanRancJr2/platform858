@@ -57,7 +57,7 @@ def user_filter(user):
     return user.id if user.duty=="student" else None
 
 
-def create(config=None):
+def create(config=None,*,benchmark_ticket=None):
     # Windows registry associations may mark JavaScript modules as text/plain.
     for suffix,mime in {".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",
                          ".svg":"image/svg+xml",".mp4":"video/mp4",".wav":"audio/wav"}.items():
@@ -111,6 +111,9 @@ def create(config=None):
         return JSONResponse({"detail":"请检查输入字段 "+bad},422)
 
     app.include_router(api)
+    if benchmark_ticket:
+        from .streaming import mount_verified_batch
+        mount_verified_batch(app,benchmark_ticket)
     web=ROOT/"web"/"dist"
     if web.is_dir(): app.mount("/",StaticFiles(directory=str(web),html=True),name="web")
     return app
@@ -123,7 +126,8 @@ def health(request:Request):
         n=row(c,"SELECT count(*) AS count FROM module")
     with Redis.from_url(request.app.state.settings.redis,socket_timeout=2) as cache:
         return dict(ok=n["count"]==6,version=ver["version_num"],modules=n["count"],redis=bool(cache.ping()),
-            live=bool(cache.get("course858:worker:live")),batch=bool(cache.get("course858:worker:batch")))
+            live=bool(cache.get("course858:worker:live")),batch=bool(cache.get("course858:worker:batch")),
+            celery=bool(cache.get("course858:worker:celery")))
 
 
 @api.post("/session")
@@ -513,6 +517,23 @@ def find(payload:SearchInput,request:Request,user:User):
 def index(payload:Ticket,request:Request,user:User):
     user.require("platform")
     with engine(request).begin() as c:return dict(job=jobs.submit(c,user.id,"platform","index",payload.key,{}))
+
+
+@api.get("/platform/evidence/{code}")
+def evidence(code:str,request:Request,user:User):
+    from .evaluations.files import DEFAULT
+    from .evaluations.scoring import METRICS
+    from hashlib import sha256
+    user.require("platform")
+    if code not in METRICS:raise HTTPException(404)
+    with engine(request).connect() as c:
+        latest=row(c,"""SELECT results->>'sha256' AS digest FROM experiment
+                 WHERE code=:code ORDER BY recorded_at DESC LIMIT 1""",code=code)
+    location=DEFAULT/(code+".jsonl")
+    if not latest or not location.is_file():raise HTTPException(404)
+    if sha256(location.read_bytes().replace(b"\r\n",b"\n")).hexdigest()!=latest["digest"]:
+        raise jobs.Conflict("评测结果已更新，请先核对新旧版本")
+    return FileResponse(location,filename=code+".jsonl",media_type="application/x-ndjson")
 
 
 @api.get("/platform/calls/{uid}")
