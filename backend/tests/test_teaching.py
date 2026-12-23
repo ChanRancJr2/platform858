@@ -47,6 +47,18 @@ def test_alternative_and_missing_step_or_image_conflict():
     assert [part["cause"] for part in multi["steps"]]==["首错","连带待核"]
 
 
+def test_existing_assignment_replays_across_candidate_review_upgrade():
+    from academy.api import Assignment
+    from academy.fixtures import fingerprint
+    old=dict(key="tutor-standalone-v1",name="私教体验 · 模拟练习",formal=False,roster=["S02"],
+             blueprint=dict(topics=["sample"],choice=0,number=1,proof=0,total=3,minutes=6,difficulty=3))
+    receipt=fingerprint(old)
+    assert Assignment(**old).request_digest()==receipt
+    assert Assignment(**old,approved=None).request_digest()==receipt
+    assert Assignment(**old,approved="f"*64).request_digest()!=receipt
+    assert Assignment(**{**old,"roster":["S01"]}).request_digest()!=receipt
+
+
 def test_variant_and_diagnosis_constraints():
     v=bank.Variant(prompt="原支撑区间 [3,8]，求 x(t-7) 的左端点。",expression="7+3",value=10,unit="s",
         criteria=["列式","单位"],explanation="向右平移七秒使左端点变大。")

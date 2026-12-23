@@ -149,6 +149,21 @@ def intake():
     return "Prefect 两次导入、BGE 分组、企业微信模拟通道乱序恢复与跨日续聊"
 
 
+def feedback():
+    record=load("feedback")
+    start=datetime.fromisoformat(record["sent"])
+    later=datetime.fromisoformat(record["followup"]["at"])
+    verify(record["synthetic"] and record["returned"] and not record["errors"] and record["version"]
+           and record["first"]<record["followup"]["seq"] and start<=later<start+timedelta(days=7)
+           and 0<record["repeated"]<=record["received"] and record["thread"] and record["receipt"]
+           and record["ratio"]==round(record["repeated"]/record["received"],6)
+           and record["percentage"]==f"{record['ratio']*100:.1f}%","发送后的同类追问与原会话")
+    tools=record["tools"]
+    verify(tools["total"]>0 and tools["total"]==tools["completed"]+tools["failed"]+tools["pending"],
+           "MCP 去重计数")
+    return f"资料版本与原会话、MCP 已完成 {tools['completed']} / {tools['total']} 次"
+
+
 def recovery():
     queue=load("queue-recovery")
     verify(queue["exit_code"]==73 and queue["unacked"]==queue["receipts"]==1 and
@@ -235,13 +250,35 @@ def journey(name,record):
     return f"{d['scenario']} · 19 步、13 个任务、15 次本机调用、16 张截图指纹"
 
 
+def references():
+    docs=EVIDENCE.parent
+    texts=[(docs/n).read_text(encoding="utf8") for n in ("acceptance.md","verification.md")]
+    ids=[re.findall(r"^\| (\d{2}\.\d+)\b",s,re.M) for s in texts]
+    expected=[f"{project:02}.{i+1}" for project,count in enumerate((6,7,8,4,5,4),1) for i in range(count)]
+    verify(ids[0]==ids[1]==expected,"验收清单与证据逐行对应")
+    rows=[line for line in texts[1].splitlines() if re.match(r"^\| \d{2}\.\d+\b",line)]
+    for line in rows:
+        verify("](../backend/" in line or "](../web/" in line or "](../inference/" in line,"缺少代码 "+line[:8])
+        verify(line.count("](")>=2,"缺少验证依据 "+line[:8])
+    guides=sorted((docs/"demo").glob("*.md"))
+    verify([x.stem for x in guides]==[f"{i:02}" for i in range(1,7)],"六份独立操作说明")
+    links=0
+    for path in [docs.parent/"README.md",*docs.rglob("*.md")]:
+        for href in re.findall(r"\]\(([^)]+)\)",path.read_text(encoding="utf8")):
+            if href.startswith(("http:","https:","#")):continue
+            target=(path.parent/href.split("#")[0]).resolve()
+            verify(target.is_relative_to(docs.parent) and target.exists(),path.name+" 缺少链接 "+href)
+            links+=1
+    return f"34 项清单、六份操作说明、{links} 个本地链接"
+
+
 def run():
     suite=load("tests")
-    verify(suite["tests"]==len(set(suite["passed"])) and suite["tests"]>=78 and
+    verify(suite["tests"]==len(set(suite["passed"])) and suite["tests"]>=80 and
            not any(suite[k] for k in ("errors","failures","skipped","cloud_batch")) and
            suite["postgres"]=="disposable","后端测试记录")
     print("通过",suite["tests"],"项后端测试留档，无跳过")
-    for check in (metrics,adapter,inference,production,intake,recovery,interfaces,teaching):
+    for check in (references,metrics,adapter,inference,production,intake,feedback,recovery,interfaces,teaching):
         print("通过",check())
     for name in ("desktop-journey","isolated-desktop"):
         print("通过",journey(name,load(name)))

@@ -580,12 +580,16 @@ class Assignment(Ticket):
     roster:list[str]|None=None
     approved:str|None=Field(default=None,pattern=r"^[a-f0-9]{64}$")
 
+    def request_digest(self):
+        # Before the review step, this field did not exist on saved assignment requests.
+        return fingerprint(self.model_dump(exclude={"approved"} if self.approved is None else set()))
+
 
 @api.post("/assessment/papers")
 def assign(payload:Assignment,request:Request,user:User):
     user.require("assessment","teacher")
     key="paper-"+user.id+"-"+payload.key
-    digest=fingerprint(payload.model_dump())
+    digest=payload.request_digest()
     with engine(request).begin() as c:
         c.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key,5))"),dict(key=key))
         old=row(c,"SELECT payload FROM event WHERE business_key=:k",k=key)

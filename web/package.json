@@ -9,7 +9,8 @@
     "test:journey": "node tests/journey.mjs",
     "test:entrances": "node tests/entrances.mjs",
     "test:handout": "node tests/imported.mjs",
-    "test:supplement": "node tests/supplement.mjs"
+    "test:supplement": "node tests/supplement.mjs",
+    "test:feedback": "node tests/feedback.mjs"
   },
   "dependencies": {
     "katex": "^0.19.1",

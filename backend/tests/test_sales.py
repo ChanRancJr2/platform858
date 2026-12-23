@@ -92,6 +92,25 @@ def test_messaging_and_settlement_share_the_simulated_clock():
         tx.rollback()
     e.dispose()
 
+@pytest.mark.skipif(os.getenv("ACADEMY_TEST_DB")!="disposable",reason="isolated local postgres")
+def test_delivery_feedback_uses_version_first_receipt_and_incoming_turns():
+    from academy.evaluations.lab import database
+    clock=datetime(2026,12,1,tzinfo=timezone.utc)
+    with database(Settings.read(),uuid4().hex) as e,e.begin() as c:
+        doc=row(c,"SELECT id::text,code,revision,name,location FROM source WHERE code='weekly' AND active")
+        for person in ("S01","S02"):
+            tid=sales.new_thread(c,person,at=clock)
+            sales.incoming(c,tid,person+"-1",message="我在职",at=clock)
+            sales.dispatch(c,tid,dict(seq=1,sources=[doc],body="学习安排",facts={"concern":"时间安排"},tools=[]),"demo")
+            sales.incoming(c,tid,person+"-2",message="收到",at=clock+timedelta(hours=1))
+            sales.dispatch(c,tid,dict(seq=2,sources=[doc],body="再发一次",facts={"concern":"时间安排"},tools=[]),"demo")
+            delay=timedelta(days=7,seconds=1 if person=="S01" else 2)
+            sales.incoming(c,tid,person+"-3",message="晚上能看回放吗",at=clock+delay)
+        [group]=data.material_feedback(c)
+        assert (group["received"],group["repeated"],group["ratio"])==(2,1,.5)
+        assert group["rev"]==str(doc["revision"]) and all(s["through"]==1 for s in group["examples"])
+        assert [s["followup"]["seq"] for s in group["examples"] if "followup" in s]==[3]
+
 
 @pytest.mark.skipif(os.getenv("ACADEMY_TEST_DB")!="disposable",reason="isolated local postgres")
 def test_publication_attribution_handles_duplicate_interest_and_windows():

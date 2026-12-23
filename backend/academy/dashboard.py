@@ -87,6 +87,12 @@ def centre(c,user):
 
 
 def platform(c,user):
+    totals=row(c,"""WITH latest AS (
+        SELECT DISTINCT ON (entity) entity,detail->>'status' AS state FROM audit
+        WHERE action IN ('tool.begin','tool.end') ORDER BY entity,seq DESC
+      ) SELECT count(*) AS total,count(*) FILTER (WHERE state='completed') AS completed,
+        count(*) FILTER (WHERE state='failed') AS failed,
+        count(*) FILTER (WHERE state IN ('pending','unknown')) AS pending FROM latest""")
     tools=rows(c,"""SELECT * FROM (
         SELECT DISTINCT ON (entity) entity AS id,module,at,trace,detail->>'name' AS tool,
               detail->>'status' AS state,detail->'count' AS count,detail->'duration_ms' AS duration_ms
@@ -103,7 +109,7 @@ def platform(c,user):
                        FROM experiment ORDER BY code,recorded_at DESC""")
     training=ROOT/"docs/evidence/lora-initial.json"
     lora=json.loads(training.read_text(encoding="utf8")) if training.is_file() else None
-    return dict(usage=counters,calls=logs,tools=tools,jobs=jobs(c,user,30),tests=scores,training=lora,
+    return dict(usage=counters,calls=logs,tools=tools,tool_counts=totals,jobs=jobs(c,user,30),tests=scores,training=lora,
         budget=report_budget(),sources=row(c,"""SELECT count(*) AS total,count(embedding) AS vectors
           FROM chunk k JOIN source s ON k.source_id=s.id WHERE s.active AND 'platform'=ANY(s.permitted)"""),
         actions=rows(c,"""SELECT at,module,action,entity,trace FROM audit

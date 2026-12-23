@@ -65,6 +65,7 @@ function NewSource({close,doc}:{close:()=>void;doc?:Row}){
 
 function Library({data}:{data:Row}){
  const [shown,setShown]=useState("")
+ const [feedback,setFeedback]=useState<Row>()
  const [adding,setAdding]=useState(false)
  const [doc,setDoc]=useState<Row>()
  const {act}=useAction()
@@ -78,7 +79,24 @@ function Library({data}:{data:Row}){
     <td><div className="row"><button className="link" onClick={()=>setShown(s.id)}>查看</button>{s.code.startsWith('upload-')&&<button className="link" onClick={()=>edit(s.id)}>修订</button>}</div></td>
    </tr>)}</Table>
   </Panel>
-  <Panel title="资料发送后 7 天内的追问"><Table headers={["资料","版本","关注点","收到的会话","同类追问"]}>{data.feedback.map((f:Row,i:number)=><tr key={i}><td className="sentence">{data.sources.find((s:Row)=>s.code===f.code)?.name||f.code}</td><td>V{f.rev}</td><td>{f.concern}</td><td>{f.received}</td><td>{f.repeated}</td></tr>)}</Table></Panel>
+  <Panel title="资料发送后 7 天内的追问">
+   <div className="pad"><small>同一会话、资料版本和顾虑只统计一次。从首次发送起算，未满 7 天的结果仍会变化。</small></div>
+   {data.feedback.length?<Table headers={["资料","版本","关注点","追问 / 收到","追问占比",""]}>
+    {data.feedback.map((f:Row,i:number)=><tr key={i}><td className="sentence">{f.name||f.code}</td><td>V{f.rev}</td>
+    <td>{f.concern}</td><td>{f.repeated} / {f.received}</td><td>{(100*f.ratio).toFixed(1)}%</td>
+    <td><button className="link" onClick={()=>setFeedback(f)}>查看发送记录</button></td></tr>)}
+   </Table>:<Empty>在招生顾问中发送资料后，这里会出现使用记录。</Empty>}
+  </Panel>
+  {feedback&&<Modal title="资料发送记录" onClose={()=>setFeedback(undefined)}>
+   <div className="pad stack"><h3>{feedback.name||feedback.code} · 第 {feedback.rev} 版</h3>
+    <small>{feedback.concern} · {feedback.repeated} / {feedback.received} 个会话有同类追问</small>
+    {feedback.examples.map((s:Row)=><section className="note" key={s.thread_id}>
+     <div className="between wrap"><b>{time(s.sent)} · 第 {s.through} 条</b>
+      <button className="link" onClick={()=>go('admissions',s.thread_id)}>打开原会话</button></div>
+     <p>{s.location}</p><small>回执 {s.receipt}</small>
+     <p>{s.followup?time(s.followup.at)+" · "+s.followup.excerpt:'窗口内暂未记录同类追问'}</p>
+    </section>)}
+   </div></Modal>}
   {shown&&<Material id={shown} close={()=>setShown("")}/>}
   {adding&&<NewSource doc={doc} close={()=>setAdding(false)}/>}
  </>

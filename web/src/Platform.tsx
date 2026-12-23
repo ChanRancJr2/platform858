@@ -59,7 +59,10 @@ function ToolDetail({uid,close}:{uid:string;close:()=>void}){
 function Tools({data}:{data:Row}){
  const [id,setId]=useState('')
  const [input,setInput]=useState('')
+ const counts=data.tool_counts
  return <Panel title="MCP 工具回执" tools={<small>仅查看历史记录，不会再次执行工具</small>}>
+   <div className="pad topline row wrap"><b>工具成功率 {counts.total?(100*counts.completed/counts.total).toFixed(1)+'%':'—'}</b>
+    <small>成功 {counts.completed} / {counts.total} 次 · 失败 {counts.failed} 次 · 待确认 {counts.pending} 次。按调用号去重，下表展示最近 60 次。</small></div>
    <form className="pad row wrap" onSubmit={e=>{e.preventDefault();setId(input.trim())}}>
     <input aria-label="完整工具调用号" placeholder="粘贴 32 位工具调用号" value={input} required pattern="[a-fA-F0-9]{32}" maxLength={32} onChange={e=>setInput(e.target.value)}/>
     <button className="small">查回执</button>

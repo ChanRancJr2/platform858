@@ -233,18 +233,36 @@ def acquisition(c):
 
 
 def material_feedback(c):
-    return rows(c,"""WITH sent AS (
-        SELECT DISTINCT o.thread_id,o.through, p->>'code' AS code, p->>'revision' AS rev,
-               o.facts->>'concern' AS concern,o.at FROM outbound o,
-               LATERAL jsonb_array_elements(o.attachments) p
-    ), status AS (
-        SELECT s.code,s.rev,s.concern,s.thread_id,
-          bool_or(EXISTS(SELECT 1 FROM outbound follow WHERE follow.thread_id=s.thread_id
-            AND follow.through>s.through AND follow.at<s.at+interval '7 days'
-            AND follow.facts->>'current_concern'=s.concern)) AS again
-        FROM sent s GROUP BY s.code,s.rev,s.concern,s.thread_id
-    ) SELECT code,rev,concern,count(*) AS received,count(*) FILTER (WHERE again) AS repeated
-       FROM status GROUP BY code,rev,concern ORDER BY received DESC""")
+    """Count a thread once per edition and concern, starting with its first receipt."""
+    from .sales import concern
+    events=rows(c,"""WITH deliveries AS (
+         SELECT o.thread_id,o.through,o.receipt,o.at AS sent,p->>'code' AS code,
+                p->>'revision' AS rev,p->>'name' AS name,p->>'location' AS location,
+                o.facts->>'concern' AS concern
+         FROM outbound o,LATERAL jsonb_array_elements(o.attachments) p WHERE o.receipt IS NOT NULL
+       ), first_delivery AS (
+         SELECT DISTINCT ON (code,rev,concern,thread_id) * FROM deliveries
+         ORDER BY code,rev,concern,thread_id,sent,through
+       )
+       SELECT s.*,i.seq,i.at,i.content FROM first_delivery s LEFT JOIN inbound i
+         ON i.thread_id=s.thread_id AND i.seq>s.through AND i.at>=s.sent
+         AND i.at<s.sent+interval '7 days' AND i.content IS NOT NULL
+       ORDER BY s.code,s.rev,s.concern,s.sent DESC,s.thread_id,i.at,i.seq""")
+    grouped={}
+    for event in events:
+        key=(event["code"],event["rev"],event["concern"])
+        threads=grouped.setdefault(key,{})
+        sample=threads.setdefault(event["thread_id"],{k:event[k] for k in
+                         ("thread_id","sent","receipt","name","location","through")})
+        if "followup" not in sample and event["content"] and concern(event["content"])==event["concern"]:
+            sample["followup"]=dict(seq=event["seq"],at=event["at"],excerpt=event["content"][:100])
+    result=[]
+    for (code,rev,tag),threads in grouped.items():
+        examples=list(threads.values())
+        repeated=sum("followup" in x for x in examples)
+        result.append(dict(code=code,rev=rev,concern=tag,received=len(examples),repeated=repeated,
+            name=examples[0]["name"],ratio=round(repeated/len(examples),6),examples=examples))
+    return sorted(result,key=lambda x:-x["received"])
 
 
 def snapshot(c,cutoff):

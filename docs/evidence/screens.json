@@ -206,7 +206,7 @@
       "viewport": 1440,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 16
+      "buttons": 18
     },
     {
       "key": "assessment",
@@ -214,7 +214,7 @@
       "viewport": 1024,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 16
+      "buttons": 18
     },
     {
       "key": "assessment",
@@ -222,7 +222,7 @@
       "viewport": 768,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 16
+      "buttons": 18
     },
     {
       "key": "assessment",
@@ -230,7 +230,7 @@
       "viewport": 390,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 16
+      "buttons": 18
     },
     {
       "key": "assessment",
@@ -238,7 +238,7 @@
       "viewport": 320,
       "missing": [],
       "heading": "智能组卷与分步评阅",
-      "buttons": 16
+      "buttons": 18
     },
     {
       "key": "tutor",

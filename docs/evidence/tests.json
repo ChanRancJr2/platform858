@@ -1,9 +1,9 @@
 {
-  "tests": 78,
+  "tests": 80,
   "errors": 0,
   "failures": 0,
   "skipped": 0,
-  "seconds": 22.201,
+  "seconds": 23.985,
   "postgres": "disposable",
   "cloud_batch": false,
   "passed": [
@@ -67,6 +67,7 @@
     "tests.test_release.test_corrupt_desktop_evidence_is_rejected[reused_evidence]",
     "tests.test_release.test_offline_replay",
     "tests.test_release.test_unpredicted_rare_class_is_not_excluded",
+    "tests.test_sales.test_delivery_feedback_uses_version_first_receipt_and_incoming_turns",
     "tests.test_sales.test_dont_forward_private_instructions_or_wrong_prices",
     "tests.test_sales.test_messaging_and_settlement_share_the_simulated_clock",
     "tests.test_sales.test_ordered_turn_and_counterfactual",
@@ -78,6 +79,7 @@
     "tests.test_search.test_lookup_rounds_filter_spurious_hits",
     "tests.test_search.test_rewrite_and_fuse",
     "tests.test_teaching.test_alternative_and_missing_step_or_image_conflict",
+    "tests.test_teaching.test_existing_assignment_replays_across_candidate_review_upgrade",
     "tests.test_teaching.test_grade_revision_history_and_guards",
     "tests.test_teaching.test_hints_and_unseen_retest",
     "tests.test_teaching.test_structured_validation_and_unit_conversion",
