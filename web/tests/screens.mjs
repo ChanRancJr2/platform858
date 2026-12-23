@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 
 const output=resolve('../.local/resume/proof/web')
 await mkdir(output,{recursive:true})
-const url='http://127.0.0.1:18580/'
+const origin=process.env.ACADEMY_URL||'http://127.0.0.1:18580'
+if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))throw Error('This test only runs on the local deployment')
+const url=origin+'/'
 const screens={home:'工作台总览',content:'多渠道内容运营',admissions:'微信 AI 招生顾问',data:'招生与教学数据中心',platform:'大模型服务平台',assessment:'智能组卷与分步评阅',tutor:'858 AI 私教'}
 const browser=await chromium.launch({channel:process.env.ACADEMY_BROWSER||'msedge',headless:true})
 const failures=[],evidence=[]

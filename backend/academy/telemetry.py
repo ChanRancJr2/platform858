@@ -107,15 +107,16 @@ def flush(engine,settings,limit=110):
 
 def verify(engine,settings):
     with engine.connect() as c:
-        records=rows(c,"""SELECT j.id,j.kind,count(e.seq) AS stages FROM job j
-             JOIN job_event e ON e.job_id=j.id WHERE j.state='succeeded' GROUP BY j.id
-             ORDER BY j.created_at DESC LIMIT 40""")
+        records=rows(c,"""WITH latest AS (
+             SELECT DISTINCT ON (kind) id,kind FROM job WHERE state='succeeded'
+             ORDER BY kind,created_at DESC,id DESC)
+             SELECT j.id,j.kind,count(e.seq) AS stages FROM latest j
+             JOIN job_event e ON e.job_id=j.id GROUP BY j.id,j.kind ORDER BY j.kind""")
         counters=rows(c,"""SELECT module,count(*) calls,coalesce(sum(tokens_in+tokens_out),0) AS tokens,
             coalesce(sum(cost_micro_yuan),0) AS micro_yuan FROM call_receipt GROUP BY module ORDER BY module""")
     output=[]
     with httpx.Client(base_url=settings.trace,auth=settings.trace_keys,trust_env=False,timeout=10) as client:
         for r in records:
-            if any(item["kind"]==r["kind"] for item in output):continue
             remote=client.get("/api/public/traces/"+str(r["id"])).raise_for_status().json()
             nodes=remote.get("observations",[])
             spans=[n["name"] for n in nodes if n["type"]=="SPAN"]

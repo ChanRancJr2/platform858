@@ -42,7 +42,7 @@ def main():
     if args.trace or args.command in {"status","stop"}:
         command += ["--profile","trace"]
     action = {"up": ["up", "-d", "--wait", "--wait-timeout", "240"],
-              "stop": ["stop"], "status": ["ps"], "pull": ["pull", "search"]}[args.command]
+              "stop": ["stop", "--timeout", "75"], "status": ["ps"], "pull": ["pull", "search"]}[args.command]
     return subprocess.call(command + action, env=config.compose(), cwd=ROOT)
 
 

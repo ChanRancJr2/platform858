@@ -150,7 +150,7 @@ def main():
     waiting={lane:Event() for lane in ("live","batch")}
     threads=[Thread(target=consume,args=(engine,settings,stop,lane,wait),name=lane) for lane,wait in waiting.items()]
     threads.append(Thread(target=listen,args=(settings,stop,waiting),name="db-notifications"))
-    from .telemetry import background
+    from .telemetry import background,flush
     traces=Thread(target=background,args=(engine,settings,stop),daemon=True)
     traces.start()
     for t in threads:t.start()
@@ -162,6 +162,12 @@ def main():
     for t in threads:t.join(timeout=220)
     traces.join(timeout=15)
     runner.close()
+    if not traces.is_alive():
+        try:
+            flush(engine,settings)
+        except Exception as error:
+            # Unsent observations remain in PostgreSQL and are retried on startup.
+            print("追踪稍后补传",type(error).__name__,flush=True)
     with Redis.from_url(settings.redis,socket_connect_timeout=2) as cache:
         for lane in ("live","batch"):
             key="course858:worker:"+lane

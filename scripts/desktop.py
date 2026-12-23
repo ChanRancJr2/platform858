@@ -77,12 +77,35 @@ def stop(name):
 def docker(action,trial=False):
     args=[str(PYTHON),str(ROOT/"scripts/services.py"),action,"--search","--trace"]
     if trial:args.append("--trial")
-    subprocess.run(args,cwd=ROOT,env=env(),creationflags=HIDDEN,check=True)
+    print({"up":"启动本机数据库与检索、追踪服务","stop":"等待本机服务退出，数据卷保留",
+           "status":"检查本机服务"}[action],flush=True)
+    subprocess.run(args,cwd=ROOT,env=env(),check=True)
 
 
 def invoke(module,*args,python=PYTHON):
-    subprocess.run([str(python),"-X","utf8","-m","academy."+module,*args],
-          cwd=ROOT/"backend",creationflags=HIDDEN,check=True,env=env())
+    label={"migrate":"检查数据库版本","worker":"核对演示数据和语音样本",
+           "evaluations.report":"重算并载入评测样本","data_flow":"首次导入模拟咨询"}.get(module,module)
+    print(label+"…",flush=True)
+    with (RUNTIME/"startup.log").open("ab") as log:
+        log.write(("\n"+time.strftime("%Y-%m-%d %H:%M:%S")+" "+label+"\n").encode("utf8"))
+        log.flush()
+        result=subprocess.run([str(python),"-X","utf8","-u","-m","academy."+module,*args],
+              cwd=ROOT/"backend",stdout=log,stderr=log,creationflags=HIDDEN,env=env())
+    if result.returncode:
+        raise RuntimeError(label+"未完成，请查看 .local/resume/startup.log")
+
+
+def trace_ready(cfg,retries=1):
+    import httpx
+    with httpx.Client(base_url=cfg.trace,auth=cfg.trace_keys,trust_env=False,timeout=6) as client:
+        for attempt in range(retries):
+            try:
+                version=client.get("/api/public/health").raise_for_status().json()["version"]
+                client.get("/api/public/projects").raise_for_status()
+                return version
+            except (httpx.HTTPError,ValueError,KeyError):
+                if attempt+1<retries:time.sleep(1)
+    raise RuntimeError("本机追踪服务未就绪，请确认 Docker Desktop 运行正常后再次检查")
 
 
 def health(retries=1):
@@ -106,12 +129,12 @@ def check():
     state=health(5)
     with httpx.Client(base_url=cfg.origin,trust_env=False,timeout=12) as c:
         html=c.get("/").raise_for_status().text
-        assert 'id="root"' in html
+        if 'id="root"' not in html:raise RuntimeError("前端入口缺少挂载点")
         module=re.search(r'src="(/assets/[^"]+\.js)"',html)
         if not module or "javascript" not in c.get(module[1]).raise_for_status().headers.get('content-type',''):
             raise RuntimeError("前端脚本类型错误")
         s=c.post("/api/session",headers={"X-858":"desktop"},json={"account":"demo"}).raise_for_status().json()
-        assert len(s["modules"])==6
+        if len(s["modules"])!=6:raise RuntimeError("工作台缺少入口")
         for x in s["modules"]:
             r=c.get("/api/hub/"+x["slug"]).raise_for_status().json()
             if not r:raise RuntimeError(x["title"])
@@ -119,10 +142,7 @@ def check():
     with elastic(cfg) as es:
         n=es.count(index=INDEX)["count"]
         if not n:raise RuntimeError("检索索引为空")
-    with httpx.Client(base_url=cfg.trace,auth=cfg.trace_keys,trust_env=False,timeout=8) as traces:
-        version=traces.get("/api/public/health").raise_for_status().json()["version"]
-        traces.get("/api/public/projects").raise_for_status()
-        print("通过　Langfuse",version)
+    print("通过　Langfuse",trace_ready(cfg,5))
     print(f"通过　数据库 {state['version']}，Redis，Elasticsearch {n} 个片段，在线队列与 Celery 后台任务")
 
 
@@ -143,7 +163,9 @@ def bootstrap():
         py=LOCAL/"flow"/("Scripts/python.exe" if os.name=="nt" else "bin/python")
         invoke("data_flow",python=py)
     with elastic(cfg) as es:exists=es.indices.exists(index=INDEX)
-    if missing or not exists:print(rebuild(e,cfg))
+    if missing or not exists:
+        print("正在构建本地检索索引…",flush=True)
+        print(rebuild(e,cfg),flush=True)
     e.dispose()
 
 
@@ -175,6 +197,7 @@ def main():
         if not opts.existing:bootstrap()
         for n in ("celery","worker","api"):start(n)
         health(90)
+        trace_ready(cfg,45)
         print(cfg.origin,flush=True)
         if not opts.no_open:webbrowser.open(cfg.origin)
     if opts.action=="check":check()
@@ -184,4 +207,7 @@ if __name__=="__main__":
     try:main()
     except (RuntimeError,subprocess.CalledProcessError) as exc:
         print("未完成 ·",exc,file=sys.stderr)
+        raise SystemExit(1)
+    except Exception as exc:
+        print("未完成 ·",type(exc).__name__,"请检查 Docker Desktop 和 .local/resume 下的日志",file=sys.stderr)
         raise SystemExit(1)
