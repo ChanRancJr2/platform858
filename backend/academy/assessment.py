@@ -122,6 +122,26 @@ def suggest(engine,q,original,variant="v1"):
     except ValidationError: return {},result["id"]
 
 
+def local_suggest(engine,actor,task,q,original):
+    """The model assesses each span before the symbolic checker sees any model score."""
+    from .local_model import choose
+    steps=[]
+    votes=[]
+    for n,(span,point) in enumerate(zip(evidence(q,original),q["rubric"],strict=True)):
+        decision=choose(engine,actor,"assessment",task,"assess-"+q["id"]+"-"+str(n),
+            "只评单个评分点。与参考等价可得分，缺失或错误不得分，无法辨认时转教师。"
+            "示例：缺少所需步骤选 B，原文不可辨选 C，结果等价且单位正确选 A。",
+            dict(prompt=q["prompt"],reference=q["answer"],criterion=point["label"],
+                 expected=point["tip"],original=original,quote=span["quote"]),
+            ["符合本评分点","不符合或缺失","有疑问，需人工核对"],version="point-local-1")
+        votes.append(decision)
+        awarded=decision["index"]==0
+        steps.append(dict(**span,score=point["max"] if awarded else 0,
+                 basis=decision["selected"],error="" if awarded else point["error"],
+                 advice="" if awarded else point["tip"]))
+    return Review.model_validate({"steps":steps}).model_dump(),votes
+
+
 def method(value, answer):
     value=value.replace("×","*").replace("÷","/").replace("−","-").replace(" ","")
     if not value:return False
@@ -231,7 +251,7 @@ def write(c,actor,sub,decisions,reason,final,signed=False):
     return dict(submission=str(sub["id"]),version=version,state=state,points=points,final=final)
 
 
-def grade(engine,actor,sid,*,benchmark=False,sample=False):
+def grade(engine,actor,sid,*,benchmark=False,sample=False,local=False):
     with engine.connect() as c:
         sub=latest(c,sid)
         if sub["version"]:return dict(submission=str(sid),state=sub["state"],version=sub["version"],reused=True)
@@ -239,8 +259,17 @@ def grade(engine,actor,sid,*,benchmark=False,sample=False):
     decisions=[]
     for q in qs:
         original=sub["original"].get(q["id"],"")
-        candidate,ref=suggest(engine,q,original) if benchmark else (None,None)
-        decisions.append(check(q,original,candidate,image=sub["images"].get(q["id"]),call_id=ref))
+        votes=[]
+        if benchmark:candidate,ref=suggest(engine,q,original)
+        elif local:
+            candidate,votes=local_suggest(engine,actor,"submission/"+str(sid),q,original)
+            ref=votes[0]["id"]
+        else:candidate,ref=None,None
+        decision=check(q,original,candidate,image=sub["images"].get(q["id"]),call_id=ref)
+        if votes:
+            decision["calls"]=[v["id"] for v in votes]
+            if any(v["index"]==2 for v in votes):decision["flags"].append("模型建议人工复核")
+        decisions.append(decision)
     flags=list(dict.fromkeys(f for d in decisions for f in d["flags"]))
     if sample:flags.append("抽检")
     if sub["formal"]:flags.append("正式考试待教师签分")

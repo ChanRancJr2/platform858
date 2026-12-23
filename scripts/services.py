@@ -15,14 +15,17 @@ sys.path.insert(0, str(ROOT / "backend"))
 from academy.settings import CONFIG, Settings
 
 
-def setup() -> Settings:
+def setup(*,trial=False) -> Settings:
     if not CONFIG.exists():
         CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        config = Settings("course858", 18583, 18584, 18580, 18585, 18586,
+        base=19580 if trial else 18580
+        config = Settings("course858test" if trial else "course858", base+3, base+4, base, base+5, base+6,
                           secrets.token_hex(24),secrets.token_hex(32))
         with CONFIG.open("x", encoding="utf-8") as out:
             json.dump(asdict(config), out)
-    return Settings.read()
+    result=Settings.read()
+    if trial and result.stack!="course858test":raise RuntimeError("验证部署须使用单独的项目副本")
+    return result
 
 
 def main():
@@ -30,8 +33,9 @@ def main():
     parser.add_argument("command", choices=("up", "stop", "status", "pull"))
     parser.add_argument("--search", action="store_true")
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--trial",action="store_true")
     args = parser.parse_args()
-    config = setup() if args.command in {"up","pull"} else Settings.read()
+    config = setup(trial=args.trial) if args.command in {"up","pull"} else Settings.read()
     command = ["docker", "compose", "--project-name", config.stack, "-f", str(ROOT / "deploy" / "compose.yaml")]
     if args.search or args.command in {"status", "stop"}:
         command += ["--profile","search"]

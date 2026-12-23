@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import argparse
 import json
+import hashlib
 from models import MODELS
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -14,6 +15,7 @@ LOCAL=ROOT/".local"
 
 
 def run(cmd, cwd=ROOT,**extra):
+    print("安装 ·",Path(cmd[0]).name,cmd[1],flush=True)
     subprocess.run([str(v) for v in cmd],cwd=cwd,env={**os.environ,**extra},check=True,
                    creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
 
@@ -38,7 +40,6 @@ def main():
         venv=LOCAL/name
         py=venv/"Scripts/python.exe"
         if not py.exists():run(["uv","venv","--python",sys.executable,venv])
-        pip=["uv","pip","install","--python",py,"--only-binary",":all:"]
         if name=="inference":
             run(["uv","pip","install","--python",py,"--index-url","https://download.pytorch.org/whl/cu124",
                  "torch==2.6.0+cu124","torchaudio==2.6.0+cu124"])
@@ -53,8 +54,15 @@ def main():
                 folder=LOCAL/"models"/name
                 if not (folder/"origin.json").exists():raise SystemExit("离线环境缺少模型 "+name)
                 info=json.loads((folder/"origin.json").read_text(encoding="utf8"))
-                if info["commit"]!=revision or not all((folder/f).is_file() for f in files.split()):
-                    raise SystemExit("模型不完整 "+name)
+                if info["commit"]!=revision:raise SystemExit("模型版本不匹配 "+name)
+                for file in files.split():
+                    record=info["files"][file]
+                    ref=folder/file
+                    if not ref.is_file() or ref.stat().st_size!=record["size"]:raise SystemExit("模型不完整 "+name)
+                    if "lfs" in record:
+                        with ref.open("rb") as src:
+                            if hashlib.file_digest(src,"sha256").hexdigest()!=record["lfs"]["oid"]:
+                                raise SystemExit("模型校验失败 "+name)
         else:
             run([sys.executable,"scripts/models.py"])
     print("安装完成。启动 Docker Desktop 后运行 Start-858.cmd。")

@@ -17,7 +17,7 @@ function Guidance({plan,reload}:{plan:Row;reload:()=>void}){
     <div className="row wrap"><Pill state="review">{d.root}</Pill><b>{d.first}</b><small>{d.quote?'原答 “'+d.quote+'”':'漏答'}</small></div>
     {!!d.propagated.length&&<small>还需核对　{d.propagated.join('、')}</small>}
     <details><summary>回看原题和作答</summary><div className="stack"><Question q={plan.question}/><div className="original"><small>原答</small><p className="article">{d.original||'漏答'}</p></div></div></details>
-    {d.explanation&&<div className="note"><p className="article">{d.explanation}</p><small>{d.adopted?'Qwen · 取自模型回复':'评分点复习建议'}</small></div>}
+    {d.explanation&&<div className="note"><p className="article">{d.explanation}</p><small>{d.adopted?(d.local?'本机 Qwen · 按错因选择讲义和复习步骤':'Qwen · 取自模型回复'):'评分点复习建议'}</small></div>}
     {d.refs?.length>0&&<div className="study-links">{d.refs.map((v:Row)=><details key={v.id}>
      <summary>{v.kind==="video"?<PlayCircle size={16}/>:<BookOpen size={16}/>} {v.location}</summary>
      <StudySource id={v.id} title={v.title} location={v.location} uid={plan.id}/>

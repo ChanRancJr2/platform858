@@ -65,7 +65,8 @@ def questions(c,rec):
 def describe(c,uid,person=None):
     p=require(c,uid,person)
     # Never show an old explanation that predates the source-vs-problem guard.
-    if p["diagnosis"].get("call") and not p["diagnosis"].get("revision"):
+    if p["diagnosis"].get("call") and (not p["diagnosis"].get("revision") or
+            p["diagnosis"].get("local") and p["diagnosis"].get("revision")!="grounded-v3"):
         p["diagnosis"].update(explanation=p["diagnosis"]["advice"],adopted=False)
     qs=questions(c,p)
     p["question"]=assessment.public_item(qs[0])
@@ -95,7 +96,7 @@ def select_feedback(raw,topic):
     return next((part for part in choices if valid_explanation(part,topic)),None)
 
 
-def explain(engine,settings,actor,uid,person=None,*,benchmark=False):
+def explain(engine,settings,actor,uid,person=None,*,benchmark=False,local=False):
     """Gather source locations and choose unseen practice. Never fall back to invented citations."""
     with engine.connect() as c:
         rec=require(c,uid,person)
@@ -125,6 +126,21 @@ def explain(engine,settings,actor,uid,person=None,*,benchmark=False):
             diagnosis["adopted"]=bool(safe)
             if safe:teaching=safe
             engine_id=response["id"]
+        elif local:
+            from .local_model import choose
+            lesson=next(v for v in allowed if v["kind"]=="note")
+            clip=next(v for v in allowed if v["kind"]=="video")
+            choices=[prompt_for(q,1,None),
+                     "先回看"+lesson["location"]+"，对照自己的「"+diagnosis["first"]+"」，标出漏用的条件。",
+                     "回放 "+clip["location"]+"，在关键步骤前暂停，尝试自己写出下一步。"]
+            response=choose(engine,actor,"tutor","plan/"+str(uid),"diagnosis",
+                           "根据错误类型、原答和可查阅材料选择有帮助的第一步，优先给能具体操作的提示。",
+                           dict(topic=TOPICS[q["topic"]],mistake=rec["mistake"],quote=diagnosis["quote"],
+                                first=diagnosis["first"],advice=diagnosis["advice"],reference=lesson["text"]),
+                           choices,version="grounded-local-3")
+            diagnosis.update(adopted=True,local=True,selected_step=response["index"])
+            teaching=diagnosis["advice"]+"\n"+response["selected"]
+            engine_id=response["id"]
     else:
         teaching="缺少讲义页或录播时间码，请老师补充可查证的材料。"
     with engine.begin() as c:
@@ -140,7 +156,7 @@ def explain(engine,settings,actor,uid,person=None,*,benchmark=False):
             if follow:state="followup"
             else:teaching+=" 当前没有可用的未见母题，已请求教师补题。"
         diagnosis.update(refs=refs,graph=graph,trace=result["trace"],explanation=teaching,
-                         revision="method-v2",call=engine_id)
+                         revision="grounded-v3" if local else "method-v2",call=engine_id)
         c.execute(text("""UPDATE practice SET state=:s,diagnosis=:d,followup_id=:q WHERE id=:id"""),
                   dict(s=state,d=Jsonb(diagnosis),q=follow["id"] if follow else None,id=uid))
         audit(c,actor,"tutor","explain",uid,call=engine_id,state=state,sources=len(refs))

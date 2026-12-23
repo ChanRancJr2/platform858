@@ -237,11 +237,33 @@ def suitable(original,answer,action,facts=None):
     return True
 
 
-def generate(engine,settings,actor,thread,turns,benchmark=False):
+def wordings(body,action,facts):
+    """Offer alternative next steps without letting the model change commercial terms."""
+    choices=[body]
+    lines=body.splitlines()
+    if action=="clarify":
+        choices.append("先定位一下卡点。你是不会选方法，还是已经列好式子，在推导中间遇到了困难？")
+    elif action=="compare" and len(lines)>1 and facts.get("suggestion"):
+        # A short recommendation first, or the itemized comparison first.
+        choices.append("\n".join([lines[-1],*lines[:-1]]))
+    elif action=="trial" and facts.get("employment")=="在职" and len(lines)>1:
+        choices.append("\n".join(reversed(lines)))
+    elif action=="join" and facts.get("ready"):
+        choices.append("请再核对一下期次、班型和学费。\n"+body)
+    elif action=="compare" and not facts.get("suggestion"):
+        choices.append(body+"\n试听后再决定是否需要继续了解。")
+    elif action=="ask":
+        choices.append("你更想先了解上课时间、入门试听，还是作业反馈？")
+    else:choices.append("收到你的消息了。"+body)
+    return choices
+
+
+def generate(engine,settings,actor,thread,turns,benchmark=False,*,local_task=None):
     from langgraph.graph import StateGraph,START,END
     def understand(state):
         f=extract(thread["facts"],turns)
         f["ready"]=False
+        f.pop("suggestion",None)
         return dict(facts=f,line=" ".join(m["content"] for m in turns),seq=turns[-1]["seq"])
 
     def route(state):
@@ -279,6 +301,17 @@ def generate(engine,settings,actor,thread,turns,benchmark=False):
             ok=suitable(body,generated,state["action"],f)
             state["tools"].append({"type":"Qwen","id":result["id"],"adopted":ok})
             if ok:body=generated
+        elif local_task:
+            from .local_model import choose
+            options=wordings(body,state["action"],f)
+            result=choose(engine,actor,"admissions",local_task,"reply-"+str(state["seq"]),
+                     "选出更适合当前考生的自然回复。优先回应最新问题，结合已确认条件和历史案例。",
+                     dict(inquiry=state["line"][-450:],state=f,
+                          cases=[dict(strategy=x["strategy"],outcome=x["outcome"]) for x in state["cases"]]),
+                     options,version="reply-local-2")
+            body=result["selected"]
+            state["tools"].append({"type":"本机 Qwen","id":result["id"],"adopted":True,
+                                   "policy":"reply-ranking","selection":result["index"]})
         f["sent"]=sorted(set(f.get("sent",[]))|{x["code"] for x in state["sources"]})
         f["last_action"]=state["action"]
         f["case_count"]=len(state["cases"])
@@ -339,7 +372,8 @@ def reply(run,payload):
                 with run.engine.begin() as c: transcription(c,tid,turn["seq"],transcript)
                 turn["content"]=transcript
         run.update("合并消息并检索当前资料",through=turns[-1]["seq"])
-        answer=generate(run.engine,run.settings,run.actor,snapshot,turns,payload.get("benchmark",False))
+        answer=generate(run.engine,run.settings,run.actor,snapshot,turns,payload.get("benchmark",False),
+                        local_task=str(run.item["id"]))
         with run.engine.begin() as c:
             jobs.locked(c,run.item)
             receipt=dispatch(c,tid,answer,run.actor)

@@ -74,8 +74,9 @@ def stop(name):
     raise RuntimeError(f"{name} 仍在处理任务，已保留数据库服务")
 
 
-def docker(action):
+def docker(action,trial=False):
     args=[str(PYTHON),str(ROOT/"scripts/services.py"),action,"--search","--trace"]
+    if trial:args.append("--trial")
     subprocess.run(args,cwd=ROOT,env=env(),creationflags=HIDDEN,check=True)
 
 
@@ -151,7 +152,10 @@ def main():
     parser.add_argument("action",choices=["start","stop","check","status","restart"])
     parser.add_argument("--existing",action="store_true",help="keep Docker services, manage the app only")
     parser.add_argument("--no-open",action="store_true")
+    parser.add_argument("--trial",action="store_true",help="first installation in a separate checkout on 19580")
     opts=parser.parse_args()
+    if opts.trial and CONFIG.exists() and Settings.read().stack!="course858test":
+        raise RuntimeError("此目录已有正式演示数据。验证实例请使用独立副本。")
     STATE.mkdir(parents=True,exist_ok=True)
     if opts.action=="status":
         for n in ("api","worker","celery"):print(n,"运行中" if active(n) else "已停止")
@@ -161,7 +165,7 @@ def main():
         if not opts.existing and CONFIG.exists() and opts.action=="stop":docker("stop")
     if opts.action in ("start","restart"):
         if not (ROOT/"web/dist/index.html").is_file():raise RuntimeError("请先在 web 目录运行 npm run build")
-        if not opts.existing:docker("up")
+        if not opts.existing:docker("up",opts.trial)
         cfg=Settings.read()
         if not active("api"):
             try:

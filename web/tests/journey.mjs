@@ -35,10 +35,14 @@ p.on('response',async r=>{
  const key=new URL(r.url()).pathname
  if(r.status()>=400 && key!=='/api/session')bad.push([key,r.status()])
  if(/^\/api\/jobs\/[a-f0-9-]+$/.test(key)&&r.ok()){
-   try{const data=await r.json();jobs.set(data.id,{kind:data.kind,state:data.state,steps:data.events.map(e=>e.step)})}catch{}
+   try{
+     const data=await r.json()
+     jobs.set(data.id,{id:data.id,kind:data.kind,state:data.state,steps:data.events.map(e=>e.step)})
+   }catch{}
  }
 })
 const scenario=process.env.ACADEMY_PART||"all"
+const downloads=[]
 const include=x=>scenario==='all'||scenario.split(',').includes(x)
 try{
  console.log('RUN',stamp,scenario)
@@ -112,7 +116,9 @@ try{
        const download=p.waitForEvent("download")
        await p.getByRole("link",{name:"MP4",exact:true}).click()
        const video=await download
-       assert.ok((await stat(await video.path())).size>10000)
+       const bytes=(await stat(await video.path())).size
+       assert.ok(bytes>10000)
+       downloads.push({channel,shape,bytes})
        console.log(channel,shape)
      }
    }
@@ -180,6 +186,7 @@ try{
    await press('填入模拟作答')
    await press('提交评阅')
    await shown('教师签分')
+   await shown("模型初评 + 程序复核")
    await done("review",true)
    await press('教师签分')
    await p.getByLabel("签分说明").fill("已核对原答和评分点")
@@ -187,6 +194,7 @@ try{
    await p.locator('.sticky button').filter({hasText:'私教复练'}).first().click()
    await press("开始诊断与复练")
    await shown("换题复练",150000)
+   await shown("按错因选择讲义和复习步骤",150000)
    await p.getByLabel("当前作答").fill("已记录已知条件")
    await press("存草稿")
    await shown("草稿已保存")
@@ -211,6 +219,16 @@ try{
    await press("生成当前快照")
    await shown("提示后订正")
    await done("snapshot",true)
+   const snapshots=[]
+   for(const route of ['assessment','tutor']){
+     await open(route)
+     await p.locator('details.learning-summary').waitFor()
+     const snap=await p.locator('details.learning-summary summary').innerText()
+     assert.match(snap,/快照 [a-f0-9]{12}/)
+     snapshots.push(snap.slice(-12))
+   }
+   assert.equal(snapshots[0],snapshots[1])
+   await done("shared-learning")
  }
  assert.deepEqual(bad,[])
 } catch(e){
@@ -218,6 +236,6 @@ try{
  console.error('FAILED',e.message.slice(0,900),JSON.stringify(bad).slice(0,380))
  process.exitCode=1
 } finally {
- await writeFile(resolve(output,'evidence-'+scenario+'.json'), JSON.stringify({stamp,actions,bad,jobs:[...jobs.values()]},null,2))
+ await writeFile(resolve(output,'evidence-'+scenario+'.json'), JSON.stringify({stamp,actions,bad,downloads,jobs:[...jobs.values()]},null,2))
  await browser.close()
 }

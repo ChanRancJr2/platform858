@@ -11,6 +11,9 @@ function CallDetail({uid,close}:{uid:string;close:()=>void}){
    <div className="between wrap"><b>{data.model}</b><Pill state={data.state}/></div>
    <dl>{Object.entries({任务:data.operation,版本:data.prompt_version,耗时:data.duration_ms+" ms",输入:data.tokens_in??"—",输出:data.tokens_out??"—",流式事件:data.events??"—",估算费用:expense(data.cost_micro_yuan)}).map(([n,k])=><div key={n}><dt>{n}</dt><dd>{String(k)}</dd></div>)}</dl>
    {data.tools?.length>0&&<section><h3>工具调用</h3><pre>{JSON.stringify(data.tools,null,2)}</pre></section>}
+   {data.layers&&<section><h3>本机推理</h3><p>{data.device?.toUpperCase()} · {data.layers} 层 · {data.heads} 个查询头 · {data.kv_heads} 组键值头</p>
+     <small>前 6 个词元　{data.token_example?.join("  ")}</small></section>}
+   {data.class_scores&&<section><h3>候选分布</h3><p>{Object.entries(data.class_scores).map(([k,v])=>k+' '+(Number(v)*100).toFixed(1)+'%').join('　')}</p><small>仅在本轮候选内归一化，不能当作评分准确率。</small></section>}
    {data.answer&&<section><h3>模型原始输出</h3><p className="article">{data.answer}</p></section>}
    <small>原始输出仅供核验。实际采用的内容见对应业务记录。</small>
   </div>}
@@ -58,6 +61,8 @@ function Evaluation({data}:{data:Row}){
     <small>{metric.results.source} · {time(metric.recorded_at)}</small>
     <div className="between wrap"><small>{metric.results.rows} 条记录 · {metric.results.sha256?.slice(0,12)}</small>
      <a className="link" href={'/api/platform/evidence/'+metric.code} download>导出逐条记录</a></div>
+    {metric.results.retest&&<div className="between wrap"><small>复测 · {metric.results.retest_sha256.slice(0,12)}</small>
+     <a className="link" href={'/api/platform/evidence/'+metric.code+'?repeat=true'} download>导出复测记录</a></div>}
   </div></Modal>}
  </>
 }

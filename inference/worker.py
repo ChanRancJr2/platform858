@@ -86,12 +86,27 @@ def communicate(req):
     batch=token(prompt,return_tensors="pt").to(device)
     length=batch.input_ids.shape[1]
     if length>3072:raise ValueError("input too long")
+    extra={}
     with torch.inference_mode():
-        y=model.generate(**batch,do_sample=False,max_new_tokens=min(384,req.get("max_tokens",128)),
-                         repetition_penalty=1.08,pad_token_id=token.eos_token_id)
-    selected=y[0,length:]
-    return {"text":token.decode(selected,skip_special_tokens=True),"device":device,"model":"Qwen2.5-0.5B-Instruct",
-            "usage":{"prompt_tokens":length,"completion_tokens":len(selected)},
+        if req.get("labels"):
+            # Restrict only the final answer to valid class tokens. Keep model scores for inspection.
+            options=req["labels"]
+            if options!=list("ABCDEFGH"[:len(options)]) or len(options)<2:raise ValueError("labels")
+            ids=[token.encode(x,add_special_tokens=False) for x in options]
+            if any(len(i)!=1 for i in ids):raise ValueError("single token classes required")
+            scores=model(**batch,use_cache=False,logits_to_keep=1).logits[0,-1,[i[0] for i in ids]].float()
+            weights=torch.softmax(scores,dim=0).tolist()
+            text=options[int(scores.argmax())]
+            extra["class_scores"]={k:round(v,6) for k,v in zip(options,weights,strict=True)}
+            size=1
+        else:
+            y=model.generate(**batch,do_sample=False,max_new_tokens=min(384,req.get("max_tokens",128)),
+                             repetition_penalty=1.08,pad_token_id=token.eos_token_id)
+            selected=y[0,length:]
+            text=token.decode(selected,skip_special_tokens=True)
+            size=len(selected)
+    return {"text":text,"device":device,"model":"Qwen2.5-0.5B-Instruct",**extra,
+            "usage":{"prompt_tokens":length,"completion_tokens":size},
             "token_example":token.convert_ids_to_tokens(batch.input_ids[0,:6]),"layers":model.config.num_hidden_layers,
             "attention_heads":model.config.num_attention_heads,"kv_heads":model.config.num_key_value_heads}
 

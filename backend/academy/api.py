@@ -520,20 +520,20 @@ def index(payload:Ticket,request:Request,user:User):
 
 
 @api.get("/platform/evidence/{code}")
-def evidence(code:str,request:Request,user:User):
+def evidence(code:str,request:Request,user:User,repeat:bool=False):
     from .evaluations.files import DEFAULT
     from .evaluations.scoring import METRICS
     from hashlib import sha256
     user.require("platform")
-    if code not in METRICS:raise HTTPException(404)
+    if code not in METRICS or repeat and code!="M08":raise HTTPException(404)
     with engine(request).connect() as c:
-        latest=row(c,"""SELECT results->>'sha256' AS digest FROM experiment
-                 WHERE code=:code ORDER BY recorded_at DESC LIMIT 1""",code=code)
-    location=DEFAULT/(code+".jsonl")
+        latest=row(c,"""SELECT results->>CAST(:key AS text) AS digest FROM experiment
+                 WHERE code=:code ORDER BY recorded_at DESC LIMIT 1""",code=code,key="retest_sha256" if repeat else "sha256")
+    location=(DEFAULT.parent/"retest" if repeat else DEFAULT)/(code+".jsonl")
     if not latest or not location.is_file():raise HTTPException(404)
     if sha256(location.read_bytes().replace(b"\r\n",b"\n")).hexdigest()!=latest["digest"]:
         raise jobs.Conflict("评测结果已更新，请先核对新旧版本")
-    return FileResponse(location,filename=code+".jsonl",media_type="application/x-ndjson")
+    return FileResponse(location,filename=code+("-repeat" if repeat else "")+".jsonl",media_type="application/x-ndjson")
 
 
 @api.get("/platform/calls/{uid}")
@@ -542,7 +542,9 @@ def invocation(uid:UUID,request:Request,user:User):
     with engine(request).connect() as c:
         r=row(c,"""SELECT id,module,model,state,prompt_version,operation,duration_ms,
             tokens_in,tokens_out,cost_micro_yuan,output->>'text' AS answer,
-            output->'events' AS events,output->'tools' AS tools,started_at,input_digest
+              output->'events' AS events,output->'tools' AS tools,output->'class_scores' AS class_scores,
+              output->'token_example' AS token_example,output->'layers' AS layers,output->'attention_heads' AS heads,
+              output->'kv_heads' AS kv_heads,output->>'device' AS device,started_at,input_digest
             FROM call_receipt WHERE id=:id""",id=uid)
         if not r:raise HTTPException(404)
         return r

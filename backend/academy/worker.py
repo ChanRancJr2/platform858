@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -24,13 +25,22 @@ from .bank import setup
 
 
 def grade(run,payload):
-    run.update("核对原答与评分点")
-    return assessment.grade(run.engine,run.actor,payload["id"],sample=payload.get("sample",False))
+    run.update("本机 Qwen 逐点评阅与程序核算")
+    return assessment.grade(run.engine,run.actor,payload["id"],sample=payload.get("sample",False),local=True)
 
 
 def explain(run,payload):
     run.update("查找讲义与录播，安排复练")
-    return tutor.explain(run.engine,run.settings,run.actor,payload["id"],payload.get("person"))
+    return tutor.explain(run.engine,run.settings,run.actor,payload["id"],payload.get("person"),local=True)
+
+
+def grounded_answer(answer,hit):
+    # Quotes are verifiable against the parent document, including numbers and units.
+    compact=lambda x:re.sub(r"\s","",x)
+    if "资料不足" in answer:return "资料不足，请补充关键词或核对课程资料。","资料不足"
+    if len(compact(answer))>=4 and compact(answer) in compact(hit["text"]):
+        return answer,"已校对原文"
+    return hit["passage"],"已改用来源原文"
 
 
 def retrieve(run,payload):
@@ -45,7 +55,8 @@ def retrieve(run,payload):
             ("human","资料：{fact}\n\n问题：{ask}")])
         chain=prompt | local_model.chat_chain(run.engine,run.actor,"platform",str(run.item["id"]),"rag-answer")
         response=chain.invoke(dict(fact=first["text"][:840],ask=payload["query"]))
-        result.update(answer=response.content,call=response.id,model=response.response_metadata["model"],
+        answer,method=grounded_answer(response.content,first)
+        result.update(answer=answer,method=method,call=response.id,model=response.response_metadata["model"],
                       citation=first["location"],usage=response.response_metadata["usage"])
     return result
 
@@ -86,20 +97,36 @@ def initialize(engine):
     media.example_media()
 
 
-def consume(engine,settings,stop,lane):
+def listen(settings,stop,waiting):
+    from .migrate import open_db
+    while not stop.is_set():
+        try:
+            with open_db(settings) as db:
+                db.execute("LISTEN academy858_ready")
+                while not stop.is_set():
+                    for signal in db.notifies(timeout=1,stop_after=1):
+                        if signal.payload in waiting:waiting[signal.payload].set()
+        except Exception:
+            traceback.print_exc()
+            stop.wait(2)
+
+
+def consume(engine,settings,stop,lane,waiting):
     from .delivery import OFFLINE,relay,application
     broker=application(settings) if lane=="batch" else None
     last=0
     excluded=()
     while not stop.is_set():
+        woken=waiting.is_set()
+        waiting.clear()
         try:
-            if time.monotonic()-last>=(.6 if broker else 4):
+            if (broker and woken) or time.monotonic()-last>=(.6 if broker else 4):
                 with Redis.from_url(settings.redis,socket_connect_timeout=2,socket_timeout=2) as cache:
                     cache.set("course858:worker:"+lane,str(os.getpid()),ex=600)
                     if broker:
                         excluded=OFFLINE if relay(engine,broker,cache) else ()
                 last=time.monotonic()
-            if not jobs.run_once(engine,settings,lane,HANDLERS,exclude=excluded):stop.wait(.32 if lane=="live" else .65)
+            if not jobs.run_once(engine,settings,lane,HANDLERS,exclude=excluded):waiting.wait(.32 if lane=="live" else .65)
         except Exception:
             traceback.print_exc()
             stop.wait(2)
@@ -120,7 +147,9 @@ def main():
     stop=Event()
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
-    threads=[Thread(target=consume,args=(engine,settings,stop,lane),name=lane) for lane in ["live","batch"]]
+    waiting={lane:Event() for lane in ("live","batch")}
+    threads=[Thread(target=consume,args=(engine,settings,stop,lane,wait),name=lane) for lane,wait in waiting.items()]
+    threads.append(Thread(target=listen,args=(settings,stop,waiting),name="db-notifications"))
     from .telemetry import background
     traces=Thread(target=background,args=(engine,settings,stop),daemon=True)
     traces.start()

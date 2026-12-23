@@ -96,27 +96,47 @@ def create(c,actor,payload,key):
     return dict(project=str(pid),job=job)
 
 
-def local_draft(ch,brief):
+def local_draft(ch,brief,lead=None):
     title=brief["headline"]
     sentences=[v.strip()+"。" for v in brief["fact"].split("。") if v.strip()]
     text=brief["fact"]
-    intro="很多"+brief["audience"]+"会在这一步停下来。"
+    intro=lead or "这份讲解面向"+brief["audience"]+"。"
     cards=[{"title":t,"text":body[:110]} for t,body in zip(
            ["01 先读条件","02 算清关键一步","03 换个角度检查"],
            [sentences[0],sentences[1],sentences[2] if len(sentences)>2 else sentences[-1]],strict=True)]
+    heading=title.rstrip("？?")
     bodies={"wechat":intro+"\n\n从已知条件开始\n"+sentences[0]+"\n\n推导关键一步\n"+"\n".join(sentences[1:])+
-                  "\n\n复习时，请遮住结果，先用自己的话复述条件，再画出区间。最后改变一个参数，检查结论是否仍然成立。",
-            "zhihu":"怎样理解"+title+"？\n\n"+sentences[-1]+"\n\n"+text+"\n\n可以用不同参数重新验证这一点。",
-            "red":"一页一个步骤，先把题目的限制写清楚。\n\n"+"\n".join(card["text"] for card in cards),
-            "bili":"本节演示的关键是读清约束。\n"+text,"douyin":"先别急着套公式。\n"+text}
+                  "\n\n复习时，请遮住结果，先用自己的话复述条件，再对照讲义逐步核验。"+
+                  "\n\n回看位置\n"+brief.get("page","配套讲义"),
+            "zhihu":heading+"？\n\n"+intro+"\n\n"+text+"\n\n可回看"+brief.get("page","配套讲义")+"，核对每一步使用的条件。",
+            "red":intro+"\n\n"+"\n".join(card["text"] for card in cards),
+            "bili":intro+"\n\n"+"\n".join(c["title"]+"　"+c["text"] for c in cards),
+            "douyin":intro+"\n"+text}
     return dict(title={"zhihu":"如何理解"+title+"？","red":"3 步看懂 · "+title,
             "bili":"板书精讲｜"+title,"douyin":"别再弄错 · "+title}.get(ch,title),
             body=bodies[ch]+"\n\n"+brief["aim"],cards=cards,origin="资料编排")
 
 
+def local_write(run,ch,brief):
+    from .local_model import generate
+    focus=TOPICS[brief["topic"]]
+    prompts=[dict(role="system",content="你是课程编辑。根据读者的学习场景写一句中文开场白，提出复习方向。"
+                  "最多三十字，必须提到主题，不用数字，不写计算过程或标题，直接输出一句话。"),
+             dict(role="user",content=f"平台为{CHANNELS[ch]}，主题为{focus}，读者为{brief['audience']}。")]
+    r=generate(run.engine,run.actor,"content",str(run.item["id"]),"lead-"+ch,prompts,
+               version="lead-local-2",max_tokens=44)
+    lead=re.split(r"(?<=[。！？])|\n",r["text"].strip())[0].strip(" “ ”")
+    vocab={"sample":"采样|频谱|混叠","shift":"时移|平移|移动|波形","conv":"卷积|重叠|端点"}
+    valid=(10<=len(lead)<=92 and lead.endswith(("。","？","！")) and re.search(vocab[brief["topic"]],lead)
+           and not re.search(r"\d|[=<>#*]|保过|独家|百分|保证|https?://|请输出|以下是|导语",lead))
+    draft=local_draft(ch,brief,lead if valid else None)
+    draft.update(origin="本机 Qwen 导语 + 讲义" if valid else "讲义编排 · 导语未采用",call=r["id"])
+    return draft
+
+
 def write(run,ch,brief):
     if os.getenv("ACADEMY_CLOUD_BATCH")!=TRIAL or not brief.get("benchmark"):
-        return local_draft(ch,brief)
+        return local_write(run,ch,brief)
     from langchain_core.prompts import ChatPromptTemplate
     prompt=ChatPromptTemplate.from_messages([
       ("system","你是 858《信号与系统》编辑。只用给定事实，不编造价格成绩或链接。严格输出 JSON，"

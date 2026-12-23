@@ -24,7 +24,7 @@ export function SearchPanel({technical=false}:{technical?:boolean}){
    {result&&<>
     <div className="between wrap"><b>{question}</b><small>{result.count??0} 个片段 · {result.ms??0} ms · {result.cache?'向量缓存命中':'新查询'}</small></div>
     {result.answer&&<div className="note stack"><div><Sparkles size={16}/> <b>回答草稿</b></div><p className="article">{result.answer}</p>
-      <small>{result.model} · {result.citation} · {result.usage.prompt_tokens+result.usage.completion_tokens} Tokens</small></div>}
+      <small>{result.model} · {result.method||'原始结果'} · {result.citation} · {result.usage.prompt_tokens+result.usage.completion_tokens} Tokens</small></div>}
     {technical&&<><div className="muted mini">检索词　{result.rewritten||value}</div>
       <div className="row wrap flow">{result.trace.map((s:string,i:number)=><span key={s}>{i>0&&<ArrowRight size={12}/>} {s}</span>)}</div>
       <Tabs options={{hits:"重排结果",hybrid:"融合结果",bm25:"关键词",vector:"向量",graph:"关联路径"}} active={step} select={setStep}/></>}

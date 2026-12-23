@@ -82,6 +82,14 @@ def compile_results(folder=DEFAULT):
         results[code]=dict(title=title,n=n,method=method,source=source,summary=summary(code,figures),
                         notes=highlights(code,figures),values=figures,rows=len(observations),
                         sha256=sha256(file.read_bytes().replace(b"\r\n",b"\n")).hexdigest())
+    retest=folder.parent/"retest"/"M08.jsonl"
+    if folder.resolve()==DEFAULT.resolve() and retest.exists():
+        values=score("M08",read(retest))
+        result=results["M08"]
+        result.update(retest=values,retest_sha256=sha256(retest.read_bytes().replace(b"\r\n",b"\n")).hexdigest())
+        result["notes"]=["启用提交后唤醒，复测"+summary("M08",values),
+                 *("首轮"+line for line in result["notes"]),*("复测"+line for line in highlights("M08",values))]
+        result["summary"]="首轮"+result["summary"]+"。复测"+summary("M08",values)
     return dict(version=VERSION,scope="小样本功能验证，含模拟业务和人工动作。不能推断生产效果。",metrics=results)
 
 

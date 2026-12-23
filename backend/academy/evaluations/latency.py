@@ -13,7 +13,7 @@ from ..settings import Settings
 from ..db import connect, row
 from ..delivery import application
 from .lab import isolated, redis_trial, launch, serve
-from .files import save
+from .files import save,EVIDENCE
 
 TASK="course858.test.latency"
 REQUESTS=["在职每周学习量","理想采样讲义","时移试听资料","基础班回放天数","入门试听反馈","成绩样本覆盖范围"]
@@ -130,6 +130,12 @@ def measure():
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--child",nargs=2)
+    p.add_argument("--followup",action="store_true",help="Keep initial measurements and store a separate retest")
     opt=p.parse_args()
     if opt.child:child(*opt.child)
+    elif opt.followup:
+        from .scoring import m08
+        records=measure()
+        save("M08",records,EVIDENCE/"retest")
+        print(m08(records))
     else:save("M08",measure())

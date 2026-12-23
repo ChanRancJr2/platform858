@@ -1,0 +1,29 @@
+{
+  "job": "bc8fa6ac-8de1-4ff5-ba56-855a06330d62",
+  "attempt": 1,
+  "same_job": true,
+  "last_id": 812,
+  "received_after": [
+    813,
+    814,
+    815,
+    816,
+    817
+  ],
+  "persisted": [
+    812,
+    813,
+    814,
+    815,
+    816,
+    817
+  ],
+  "state": "succeeded",
+  "model": "Qwen2.5-0.5B-Instruct · 本机",
+  "call": "79df74f5-f80a-4cf5-8adf-ff309c3c04e1",
+  "citation": "学习计划第 1 页",
+  "usage": {
+    "prompt_tokens": 94,
+    "completion_tokens": 8
+  }
+}

@@ -29,6 +29,11 @@ def emit(c,uid,step,state,**detail):
               dict(id=uid,step=step,state=state,data=Jsonb(detail)))
 
 
+def notify_worker(c,lane):
+    # PostgreSQL delivers this only on commit. Idle polling remains the durable fallback.
+    c.execute(text("SELECT pg_notify('academy858_ready',:lane)"),{"lane":lane})
+
+
 def submit(c,actor,module,kind,key,payload,lane="batch"):
     if len(key)>128 or not key: raise ValueError("缺少业务请求号")
     data=dict(a=actor,m=module,k=kind,b=key,x=Jsonb(payload),l=lane)
@@ -37,6 +42,7 @@ def submit(c,actor,module,kind,key,payload,lane="batch"):
     if created:
         uid=created["id"]
         emit(c,uid,"受理","queued")
+        notify_worker(c,lane)
         audit(c,actor,module,"job.submit",str(uid),kind=kind)
     else:
         match=row(c,"""SELECT id,input,lane FROM job
@@ -85,9 +91,10 @@ def finish(c,item,state,result=None,error=None):
 def retry(c,uid,actor):
     record=row(c,"""UPDATE job SET state='queued',revision=revision+1,attempt=0,error=NULL,
                     updated_at=clock_timestamp() WHERE actor=:a AND id=:id AND state IN ('failed','blocked')
-                    RETURNING id""",a=actor,id=uid)
+                    RETURNING id,lane""",a=actor,id=uid)
     if not record: raise Conflict("当前状态无法重试")
     emit(c,uid,"重新排队","queued")
+    notify_worker(c,record["lane"])
 
 
 @dataclass
