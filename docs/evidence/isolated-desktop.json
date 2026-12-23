@@ -1,0 +1,532 @@
+{
+  "scenario": "CleanB",
+  "synthetic": true,
+  "channel": "模拟企业微信",
+  "cloud_calls": 0,
+  "browser_steps": [
+    "overview",
+    "retrieval",
+    "metrics",
+    "platform",
+    "import",
+    "ocr-index",
+    "production",
+    "publish",
+    "sales",
+    "reconciliation",
+    "attribution",
+    "review",
+    "hints",
+    "retest",
+    "snapshot",
+    "shared-learning"
+  ],
+  "screenshots": {
+    "overview": "f1ad99233dec99672fb0b687f32f5dc004b00d8f895bfa884a8b8eed90ac3116",
+    "retrieval": "052231086bc9bda830234591070087203a6b859fd6b1478590cf7e586b11e3ba",
+    "metrics": "ff3ebf9555123c2f77abb89b0a193fe3cb8809531799a93a6ac5e9de6ca130a6",
+    "ocr-index": "544473a1a57dda1808ad5fdd24ed841678044afd1e1ea276a67363d8fbac726b",
+    "production": "218690c058002c737f3a0208e6d8dc55d9850a2b29871be859e3e4b822c5fde2",
+    "publish": "35f9443eec0b77a21b43beb3a3b78b64d5ca57c85bae5b53df55d3054eb389fa",
+    "sales": "6fefda30491b6980bbc89a9b20ebaa1bb2cb7f76e2957746c59046881a076293",
+    "reconciliation": "c28aaf82819ec3d5a035f8ef50a358ea1a25227a16de114d4831e9f7c16ec387",
+    "attribution": "6e0db6f1019dd55d434c57d7f2ecbab50e569ff4d3c8446591594d1ce8f3ceb5",
+    "review": "1d83aab834c927631cdfd2aa5d686ce6baec67bbe3e2ad9f1ff702d4bc488f33",
+    "hints": "a3d102da090662c825f8b2878073b2893ff823e47b6812af6e4cf72843c7ece6",
+    "retest": "5948562615cd94a4838de161b791ada29b13b1a78efba44140507ed4e2ca50c6",
+    "snapshot": "2e96310291a3253ba3c647655b04312efdc9e95273cf2e023265c8f538b59592"
+  },
+  "project": "4c306b7e-2056-4233-96e1-226d59f60356",
+  "content": {
+    "versions": [
+      {
+        "channel": "bili",
+        "revision": 1,
+        "work": "884f49f7-4dd5-4116-90c2-6859103a072d",
+        "digest": "fb7a4c0f68be017577453202c81fc2975e2fd376820c341380e95f34704414dc",
+        "artifacts": 6,
+        "sources": 2
+      },
+      {
+        "channel": "douyin",
+        "revision": 1,
+        "work": "942d3228-dbc3-42e8-94b4-b359863184ac",
+        "digest": "f82f313b7b2332b79bafcda91c8ebbcdf7a4af9de1393ea443e19f2369cf108f",
+        "artifacts": 6,
+        "sources": 2
+      },
+      {
+        "channel": "red",
+        "revision": 1,
+        "work": "f644574d-ff16-4d6e-a7e4-233ed7f49d31",
+        "digest": "18d614b58bb25aedb2a13a7fd4f34fff3559a11054f7832d9bbac1d2648b6eb5",
+        "artifacts": 4,
+        "sources": 2
+      },
+      {
+        "channel": "red",
+        "revision": 2,
+        "work": "f644574d-ff16-4d6e-a7e4-233ed7f49d31",
+        "digest": "97b0a22f2f0fde185b9fe5d81dc83bb53ba18d838ce5b599b94e2c35ea781e62",
+        "artifacts": 4,
+        "sources": 2
+      },
+      {
+        "channel": "wechat",
+        "revision": 1,
+        "work": "3feb12f9-0cdc-4e25-992a-b0ed9b27c716",
+        "digest": "ee5f2d736a5905b10258a21e969cff3f151caa42320ad4432300a787738985f8",
+        "artifacts": 4,
+        "sources": 2
+      },
+      {
+        "channel": "zhihu",
+        "revision": 1,
+        "work": "eec2af3e-3083-47e2-9e69-11d141a02d00",
+        "digest": "710ec572a078ff69843089f8ab4fe213244e6fdb19729372f8399a0569b89354",
+        "artifacts": 4,
+        "sources": 2
+      }
+    ],
+    "downloads": {
+      "bili": {
+        "channel": "哔哩哔哩",
+        "shape": [
+          1280,
+          720,
+          18
+        ],
+        "bytes": 218138,
+        "sha256": "0e8fb0c65180e67421af3f489e8ee2db61b378db6da7d9f8ce90c3d8463069e6",
+        "origin": "recording",
+        "decoded": [
+          "video",
+          "audio",
+          "subtitles"
+        ]
+      },
+      "douyin": {
+        "channel": "抖音",
+        "shape": [
+          720,
+          1280,
+          22.196553
+        ],
+        "bytes": 338360,
+        "sha256": "7d0cf7d061ed9bff94417ecd98b9b4f1f8cfedecec98b084705439d152c6746d",
+        "origin": "slides+tts",
+        "decoded": [
+          "video",
+          "audio",
+          "subtitles"
+        ]
+      }
+    },
+    "changed_cards": [
+      2
+    ],
+    "delegations": [
+      {
+        "node": "制作.bili",
+        "request": "a3b9124660154b7f8fa1e8d73d3ffd4a",
+        "response": "8137a25d-d9d0-4b99-8616-8016daf30123"
+      },
+      {
+        "node": "制作.douyin",
+        "request": "40de2905a6d1428da20e0608d752ff79",
+        "response": "d59801a3-1aa2-4990-ab62-6d544e0c7517"
+      },
+      {
+        "node": "制作.red",
+        "request": "c704cbd6127a40bcae67d6ea620c4e5f",
+        "response": "3c69dc25-4a77-4427-8d4a-ea9bd20f1aac"
+      },
+      {
+        "node": "制作.wechat",
+        "request": "7f3e1a149795472894c86fdbbf0686a5",
+        "response": "97a88adf-5dcf-426c-876e-74f80ad50a85"
+      },
+      {
+        "node": "制作.zhihu",
+        "request": "eebcb616294246b29637a36551904713",
+        "response": "9b96dd80-b645-4fe2-b865-d6023ab0c84d"
+      }
+    ]
+  },
+  "sales": {
+    "thread": "9fb43a04-1874-4498-94b8-120acadc3224",
+    "published_work": "f644574d-ff16-4d6e-a7e4-233ed7f49d31",
+    "edition": 2,
+    "days": 2,
+    "voice_characters": 25,
+    "replies": [
+      "WX-SIM-c8c272fa2240d8",
+      "WX-SIM-c16154bc5563d0",
+      "WX-SIM-18fccc40011e6a",
+      "WX-SIM-5e59ce87214e78"
+    ],
+    "booked": "c5dce09f-e6e6-4977-b04d-b5639bb90c0b",
+    "net_cents": 88000,
+    "joined": true,
+    "ordered": true,
+    "seven_days": {
+      "views": 800,
+      "contacts": 1,
+      "qualified": 1,
+      "per_thousand": "1.25"
+    }
+  },
+  "study": {
+    "paper": "1d38f1e1-06e7-454c-ba1e-062265301e3a",
+    "submission": "88756164-4b48-45fe-802d-2da8115d4334",
+    "teacher_signed": true,
+    "grade_version": 2,
+    "points": 7,
+    "plan": "818e042d-9924-4d0c-ab7c-32641598509c",
+    "families": 3,
+    "attempts": [
+      {
+        "phase": "followup",
+        "seq": 1,
+        "hint": 0,
+        "independent": false,
+        "correct": null
+      },
+      {
+        "phase": "followup",
+        "seq": 2,
+        "hint": 1,
+        "independent": false,
+        "correct": null
+      },
+      {
+        "phase": "followup",
+        "seq": 3,
+        "hint": 1,
+        "independent": false,
+        "correct": true
+      },
+      {
+        "phase": "retest",
+        "seq": 4,
+        "hint": 0,
+        "independent": true,
+        "correct": true
+      }
+    ],
+    "reference_count": 2,
+    "graph_paths": 3,
+    "search_rounds": [],
+    "snapshot": "a1d0092a2d47",
+    "individual_state": "提示后订正"
+  },
+  "models": {
+    "jobs": [
+      {
+        "uid": "0a670289-4045-45f0-a62a-b80ee33c79e8",
+        "module": "platform",
+        "kind": "search",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 6,
+        "generations": 1
+      },
+      {
+        "uid": "531e1682-a1fc-40f4-a2f3-24cec1d83d77",
+        "module": "data",
+        "kind": "ingest",
+        "lane": "batch",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 0
+      },
+      {
+        "uid": "6c833f3c-cffc-42ec-8d43-5d2b1fbb087f",
+        "module": "data",
+        "kind": "recognize",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 0
+      },
+      {
+        "uid": "32c7e723-d37c-4716-8e67-7b0471708c54",
+        "module": "data",
+        "kind": "index",
+        "lane": "batch",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 0
+      },
+      {
+        "uid": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "kind": "production",
+        "lane": "batch",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 24,
+        "generations": 5
+      },
+      {
+        "uid": "11081c41-f80e-4de9-a9fd-0ae64a1a59c9",
+        "module": "content",
+        "kind": "edit",
+        "lane": "batch",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 0
+      },
+      {
+        "uid": "ed36d833-a1cf-41f6-8621-2cc1661cc89c",
+        "module": "content",
+        "kind": "index",
+        "lane": "batch",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 0
+      },
+      {
+        "uid": "510c8a0b-b98d-4498-9381-cf36b9d42d50",
+        "module": "admissions",
+        "kind": "reply",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 6,
+        "generations": 1
+      },
+      {
+        "uid": "5ab5f54d-49f7-4d30-8eac-92c3ad1ad378",
+        "module": "admissions",
+        "kind": "reply",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 1
+      },
+      {
+        "uid": "aaa79435-cc62-4f04-be0f-79cee6c9dcbc",
+        "module": "admissions",
+        "kind": "reply",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 1
+      },
+      {
+        "uid": "a4d3c554-f7ec-480d-8a65-f1c9ec3c257b",
+        "module": "admissions",
+        "kind": "reply",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 1
+      },
+      {
+        "uid": "a0cdc6b3-f57a-46c5-9967-a45644760fe9",
+        "module": "assessment",
+        "kind": "review",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 4
+      },
+      {
+        "uid": "4cc56880-88e8-4df8-ba9a-e7e03cd10078",
+        "module": "tutor",
+        "kind": "diagnosis",
+        "lane": "live",
+        "state": "succeeded",
+        "attempt": 1,
+        "stages": 5,
+        "generations": 1
+      }
+    ],
+    "by_app": {
+      "platform": 1,
+      "content": 5,
+      "admissions": 4,
+      "assessment": 4,
+      "tutor": 1
+    },
+    "calls": [
+      {
+        "trace": "0a670289-4045-45f0-a62a-b80ee33c79e8",
+        "module": "platform",
+        "operation": "rag-answer",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 8413,
+        "tokens_in": 97,
+        "tokens_out": 46,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "operation": "lead-bili",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 749,
+        "tokens_in": 74,
+        "tokens_out": 14,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "operation": "lead-douyin",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 2901,
+        "tokens_in": 71,
+        "tokens_out": 39,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "operation": "lead-red",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 3910,
+        "tokens_in": 73,
+        "tokens_out": 17,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "operation": "lead-wechat",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 4529,
+        "tokens_in": 72,
+        "tokens_out": 10,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "d7726399-3dd4-4ed4-94f3-d42600b38fd9",
+        "module": "content",
+        "operation": "lead-zhihu",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 5214,
+        "tokens_in": 71,
+        "tokens_out": 11,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "510c8a0b-b98d-4498-9381-cf36b9d42d50",
+        "module": "admissions",
+        "operation": "reply-1",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 179,
+        "tokens_in": 436,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "5ab5f54d-49f7-4d30-8eac-92c3ad1ad378",
+        "module": "admissions",
+        "operation": "reply-2",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 63,
+        "tokens_in": 328,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "aaa79435-cc62-4f04-be0f-79cee6c9dcbc",
+        "module": "admissions",
+        "operation": "reply-3",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 68,
+        "tokens_in": 418,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "a4d3c554-f7ec-480d-8a65-f1c9ec3c257b",
+        "module": "admissions",
+        "operation": "reply-4",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 64,
+        "tokens_in": 375,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "a0cdc6b3-f57a-46c5-9967-a45644760fe9",
+        "module": "assessment",
+        "operation": "assess-sample-number-3-v1-0",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 61,
+        "tokens_in": 232,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "a0cdc6b3-f57a-46c5-9967-a45644760fe9",
+        "module": "assessment",
+        "operation": "assess-sample-proof-3-v1-0",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 61,
+        "tokens_in": 252,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "a0cdc6b3-f57a-46c5-9967-a45644760fe9",
+        "module": "assessment",
+        "operation": "assess-sample-proof-3-v1-1",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 54,
+        "tokens_in": 244,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "a0cdc6b3-f57a-46c5-9967-a45644760fe9",
+        "module": "assessment",
+        "operation": "assess-shift-choice-3-v0-0",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 57,
+        "tokens_in": 266,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      },
+      {
+        "trace": "4cc56880-88e8-4df8-ba9a-e7e03cd10078",
+        "module": "tutor",
+        "operation": "diagnosis",
+        "model": "Qwen2.5-0.5B-Instruct · 本机",
+        "state": "completed",
+        "duration_ms": 59,
+        "tokens_in": 302,
+        "tokens_out": 1,
+        "cost_micro_yuan": 0
+      }
+    ]
+  },
+  "metrics": 11
+}

@@ -41,6 +41,15 @@ def job_events(c,j):
         events.append(event("span-create",stage["at"],id=stable(uid+"/"+str(stage["seq"])),traceId=uid,
              name=stage["step"],startTime=instant(stage["at"]),endTime=instant(end),metadata={"status":stage["state"]},
              level="ERROR" if stage["state"] in {"failed","blocked"} else "DEFAULT"))
+    for entry in rows(c,"""SELECT entity,at,detail FROM audit
+        WHERE action='tool.end' AND trace=:id ORDER BY seq""",id=uid):
+        data=entry["detail"]
+        at=entry["at"]
+        start=at-timedelta(milliseconds=data["duration_ms"])
+        events.append(event("span-create",start,id=stable("tool/"+entry["entity"]),traceId=uid,
+            name="MCP/"+data["name"],startTime=instant(start),endTime=instant(at),
+            metadata=dict(receipt=entry["entity"],status=data["status"],count=data["count"]),
+            level="DEFAULT" if data["status"]=="completed" else "ERROR"))
     return events
 
 
@@ -110,7 +119,8 @@ def verify(engine,settings):
         records=rows(c,"""WITH latest AS (
              SELECT DISTINCT ON (kind) id,kind FROM job WHERE state='succeeded'
              ORDER BY kind,created_at DESC,id DESC)
-             SELECT j.id,j.kind,count(e.seq) AS stages FROM latest j
+             SELECT j.id,j.kind,count(e.seq) AS stages,
+             (SELECT count(*) FROM audit WHERE action='tool.end' AND trace=j.id::text) AS tools FROM latest j
              JOIN job_event e ON e.job_id=j.id GROUP BY j.id,j.kind ORDER BY j.kind""")
         counters=rows(c,"""SELECT module,count(*) calls,coalesce(sum(tokens_in+tokens_out),0) AS tokens,
             coalesce(sum(cost_micro_yuan),0) AS micro_yuan FROM call_receipt GROUP BY module ORDER BY module""")
@@ -120,9 +130,9 @@ def verify(engine,settings):
             remote=client.get("/api/public/traces/"+str(r["id"])).raise_for_status().json()
             nodes=remote.get("observations",[])
             spans=[n["name"] for n in nodes if n["type"]=="SPAN"]
-            if len(spans)!=r["stages"]:raise AssertionError("trace count mismatch")
+            if len(spans)!=r["stages"]+r["tools"]:raise AssertionError("trace count mismatch")
             output.append(dict(trace=str(r["id"]),kind=r["kind"],stages=r["stages"],spans=spans,
-                       generations=sum(n["type"]=="GENERATION" for n in nodes)))
+                       tool_calls=r["tools"],generations=sum(n["type"]=="GENERATION" for n in nodes)))
         samples=client.get("/api/public/observations",params={"type":"GENERATION","limit":3}).raise_for_status().json()
         if not samples["data"]:raise AssertionError("no model observation")
         observations=[dict(model=x["model"],operation=x["name"],usage=x.get("usage"))

@@ -38,6 +38,41 @@ function Usage({data}:{data:Row}){
   {selected&&<CallDetail uid={selected} close={()=>setSelected("")}/>}
  </>
 }
+const toolLabels:Record<string,string>={lookup_price:'查当前班型',read_errors:'汇总确认错因',search_handouts:'检索课程资料'}
+function ToolDetail({uid,close}:{uid:string;close:()=>void}){
+ const {data:r,error}=useResource('/platform/tools/'+uid)
+ return <Modal title="工具回执详情" onClose={close}>
+  {error?<Failure message={error}/>:!r?<Busy/>:<div className="pad stack">
+   <div className="between wrap"><b>{toolLabels[r.name]} · {r.name}</b><Pill state={r.status}/></div>
+   <small>调用号 · {uid}</small>
+   <small>任务链路 · {r.trace||'—'}</small>
+   <div className="row wrap">{Object.entries(r.arguments).map(([k,v])=><Pill key={k}>{k}　{String(v)}</Pill>)}</div>
+   {r.answer?<><h3>返回 {r.count} 条 · {r.duration_ms} ms</h3>
+    {r.answer.rows.map((x:Row,i:number)=><div key={i} className="caption">
+     {r.name==='lookup_price'?<><b>{x.name}　¥{x.price}</b><p>{x.cohort} 届 · 回放 {x.replay_days} 天 · 每周批改 {x.reviews} 次 · {x.support}</p></>:
+       r.name==='read_errors'?<p>{x.mistake}　{x.total} 次</p>:<><b>{x.title}　V{x.revision}</b><p>{x.passage}</p><small>{x.location}</small></>}
+    </div>)}
+    <small>结果摘要 · {r.result_digest?.slice(0,16)}</small></>:<p>本次查询没有可展示的结果。可稍后用原调用号再查。</p>}
+  </div>}
+ </Modal>
+}
+function Tools({data}:{data:Row}){
+ const [id,setId]=useState('')
+ const [input,setInput]=useState('')
+ return <Panel title="MCP 工具回执" tools={<small>仅查看历史记录，不会再次执行工具</small>}>
+   <form className="pad row wrap" onSubmit={e=>{e.preventDefault();setId(input.trim())}}>
+    <input aria-label="完整工具调用号" placeholder="粘贴 32 位工具调用号" value={input} required pattern="[a-fA-F0-9]{32}" maxLength={32} onChange={e=>setInput(e.target.value)}/>
+    <button className="small">查回执</button>
+   </form>
+   <Table headers={['调用号','发起工作区','工具','状态','返回条数','耗时','时间']}>
+   {data.tools.map((t:Row)=><tr key={t.id}>
+    <td><button className="link" onClick={()=>setId(t.id)}>{short(t.id)} <ArrowUpRight size={13}/></button></td>
+    <td>{labels[t.module as Module]}</td><td>{toolLabels[t.tool]}</td><td><Pill state={t.state}/></td>
+    <td>{t.count??'—'}</td><td>{t.duration_ms??'—'} ms</td><td>{time(t.at)}</td>
+   </tr>)}</Table>
+   {id&&<ToolDetail uid={id} close={()=>setId('')}/>}
+ </Panel>
+}
 function Evaluation({data}:{data:Row}){
  const t=data.training
  const [metric,setMetric]=useState<Row>()
@@ -76,11 +111,11 @@ export function Platform({data,openTask}:{data:Row;openTask:(id:string)=>void}){
   <Heading title="大模型服务平台" desc="检索和问答在本机运行。云端小样本的调用结果可在用量页查看。">
    <button onClick={index} disabled={pending}><RefreshCw className={pending?"spin":""} size={15}/>更新索引</button>
   </Heading>
-  <Tabs active={tab} select={v=>go('platform','',v)} options={{search:"检索体验",usage:"调用与用量",jobs:"任务进度",tests:"评测结果"}}/>
+  <Tabs active={tab} select={v=>go('platform','',v)} options={{search:"检索体验",usage:"调用与用量",tools:"工具回执",jobs:"任务进度",tests:"评测结果"}}/>
   {tab==='search'?<>
    <SearchPanel technical/>
    <Panel title="本机检索服务"><div className="pad services">{[["关键词","Elasticsearch · BM25"],["向量检索","BGE · pgvector"],["融合重排","RRF · BGE Reranker"],["已索引片段",data.sources.vectors+" / "+data.sources.total]].map(([n,v])=><div key={n}><small>{n}</small><b>{v}</b></div>)}</div></Panel>
-  </>:tab==='usage'?<Usage data={data}/>:tab==="tests"?<Evaluation data={data}/>:<>
+  </>:tab==='usage'?<Usage data={data}/>:tab==="tools"?<Tools data={data}/>:tab==="tests"?<Evaluation data={data}/>:<>
    <Panel title="工作区任务"><Table headers={["任务","通道","工作区","当前步骤","状态","时间",""]}>
     {data.jobs.map((j:Row)=><tr key={j.id}><td>{kinds[j.kind]||j.kind}</td><td>{j.lane==='live'?'在线':'后台'}</td>
      <td>{labels[j.module as Module]}</td><td className="sentence">{j.step}</td><td><Pill state={j.state}/></td><td>{time(j.created_at)}</td><td><button className="link" onClick={()=>openTask(j.id)}>详情 <ChevronRight size={13}/></button></td></tr>)}

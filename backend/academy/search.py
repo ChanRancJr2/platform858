@@ -86,32 +86,34 @@ def cache_query(settings,text,scope):
     digest=fingerprint([ENCODER,scope,text])
     client=Redis.from_url(settings.redis,socket_timeout=1,socket_connect_timeout=1)
     key="qv:"+digest
-    try:
-        cached=client.get(key)
-        if cached:
-            data=json.loads(cached)
-            if len(data)==512: return data,True
-    except (RedisError,ValueError,TypeError): pass
-    vector=embed(["为这个句子生成表示以用于检索相关文章："+text])[0]
-    try: client.set(key,json.dumps(vector),ex=1800)
-    except RedisError: pass
-    finally: client.close()
-    return vector,False
+    with client:
+        try:
+            cached=client.get(key)
+            if cached:
+                data=json.loads(cached)
+                if len(data)==512:return data,True
+        except (RedisError,ValueError,TypeError):pass
+        vector=embed(["为这个句子生成表示以用于检索相关文章："+text])[0]
+        try:client.set(key,json.dumps(vector),ex=1800)
+        except RedisError:pass
+        return vector,False
 
 
-def neighbors(items,first,family=None):
+def neighbors(items,first,family=None,anchors=()):
+    """Graph nodes are source versions, not chunks. A family must link through its question record."""
     graph=nx.Graph()
-    for key,r in items.items():
-        graph.add_edge(key,"topic:"+r["topic"])
-        graph.add_edge(key,"version:"+str(r["id"]))
+    sources={"source:"+r["code"]:r for r in items.values()}
+    for key,r in sources.items():
+        if not anchors:graph.add_edge(key,"topic:"+r["topic"])
         if r["attributes"].get("lesson"):
             graph.add_edge(key,"lesson:"+r["attributes"]["lesson"])
-        if family and r["topic"]==family.split("-")[0]:
+        if family and r["code"] in anchors:
             graph.add_edge(key,"family:"+family)
-    start="family:"+family if family and graph.has_node("family:"+family) else first
-    paths=nx.single_source_shortest_path(graph,start,cutoff=2)
-    return [{"path":p,"code":items[k]["code"],"location":items[k]["location"]}
-            for k,p in paths.items() if k in items and k!=first and items[k]["id"]!=items[first]["id"]][:5]
+    start="family:"+family if family and anchors else "source:"+items[first]["code"]
+    if start not in graph:return []
+    paths=nx.single_source_shortest_path(graph,start,cutoff=3)
+    return [{"path":p,"code":sources[k]["code"],"location":sources[k]["location"]}
+            for k,p in paths.items() if k in sources and k!=start][:8]
 
 
 def public_hit(record,score):
@@ -120,13 +122,17 @@ def public_hit(record,score):
                 text=record["body"],passage=record["passage"],score=round(float(score),6))
 
 
-def retrieve(engine,settings,query,module="platform",cohort=YEAR,course="858",*,family=None,depth=5):
+def retrieve(engine,settings,query,module="platform",cohort=YEAR,course="858",*,family=None,depth=5,codes=None):
     start=perf_counter()
     question=query.strip()
     if not 1<=len(question)<=280: raise ValueError("请输入 1–280 字的检索问题")
     q=rewrite(question).strip()
     with engine.connect() as c:
         corpus=scoped(c,module,cohort,course)
+        anchors={r["code"] for r in rows(c,"""SELECT DISTINCT s.code FROM question q
+            JOIN source s ON s.id=q.source_id WHERE q.family=:family AND q.active
+            AND s.course=:course AND s.cohort=:year""",family=family,year=cohort,course=course)} if family else set()
+    if codes is not None:corpus=[r for r in corpus if r["code"] in codes]
     if not corpus: return {"hits":[],"bm25":[],"hybrid":[],"trace":[],"reason":"没有获准资料"}
     items={str(r["chunk_id"]):r for r in corpus}
     ids=list(items)
@@ -148,10 +154,11 @@ def retrieve(engine,settings,query,module="platform",cohort=YEAR,course="858",*,
     predicted=rerank(question,[items[k]["name"]+" "+items[k]["passage"] for k in selected])
     scores=dict(zip(selected,predicted,strict=True))
     ranked=sorted(selected,key=lambda k:(-scores[k],k))
-    links=neighbors(items,ranked[0],family)
+    links=neighbors(items,ranked[0],family,anchors)
     # A separate post-inference query rejects a revoked or superseded release even on a cache hit.
     with engine.connect() as c:
         latest=scoped(c,module,cohort,course)
+    if codes is not None:latest=[r for r in latest if r["code"] in codes]
     if [str(x["chunk_id"]) for x in latest]!=ids:
         raise PermissionError("资料版本或权限变化，请重新检索")
 
@@ -172,16 +179,26 @@ def retrieve(engine,settings,query,module="platform",cohort=YEAR,course="858",*,
 
 
 def investigate(engine,settings,query,module,family):
-    """The tutor chooses one extra evidence search when a question needs another source."""
-    first=retrieve(engine,settings,query,module,family=family)
-    topic=family.split("-")[0]
-    evidence=[hit for hit in first["hits"] if hit["topic"]==topic]
-    if not any(h["kind"]=="note" for h in evidence) or not any(h["kind"]=="video" for h in evidence):
-        extra=retrieve(engine,settings,TOPICS[topic]+" 试听 讲义 推导",module,family=family)
-        codes={x["code"] for x in evidence}
-        evidence += [h for h in extra["hits"] if h["topic"]==topic and h["code"] not in codes]
-        first["trace"].append("缺少讲义或录播，按母题补查")
-    first["hits"]=evidence
+    """Find a primary citation, then resolve only missing sources on the recorded lesson path."""
+    first=retrieve(engine,settings,query,module,family=family,depth=1)
+    linked={edge["code"] for edge in first.get("graph",[]) if edge["path"][0]=="family:"+family}
+    need={"note","video"}
+    evidence=[h for h in first["hits"] if h["code"] in linked and h["kind"] in need]
+    missing=need-{h["kind"] for h in evidence}
+    rounds=[dict(step="定位首条证据",codes=[h["code"] for h in evidence],missing=sorted(missing),
+                 ms=first.get("ms",0))]
+    remaining=linked-{x["code"] for x in evidence}
+    if missing and remaining:
+        focus=" ".join({"note":"讲义 推导","video":"试听 时间码"}[k] for k in sorted(missing))
+        extra=retrieve(engine,settings,query[:145]+" "+focus,module,family=family,codes=remaining)
+        found=[x for x in extra["hits"] if x["kind"] in missing and x["code"] in remaining]
+        evidence+=found
+        missing-=set(x["kind"] for x in found)
+        rounds.append(dict(step="沿母题和课次补查",codes=[x["code"] for x in found],
+                           missing=sorted(missing),ms=extra.get("ms",0)))
+        first["trace"].append("沿母题和课次补查")
+    if missing:first["trace"].append("依据不足，转教师核对")
+    first.update(hits=evidence,rounds=rounds)
     return first
 
 

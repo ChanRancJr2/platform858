@@ -22,6 +22,12 @@ function Guidance({plan,reload}:{plan:Row;reload:()=>void}){
      <summary>{v.kind==="video"?<PlayCircle size={16}/>:<BookOpen size={16}/>} {v.location}</summary>
      <StudySource id={v.id} title={v.title} location={v.location} uid={plan.id}/>
     </details>)}</div>}
+    {d.rounds?.length>0&&<details><summary>查看检索依据</summary><div className="stack">
+      {d.rounds.map((r:Row,i:number)=><div key={i}><b>{i+1} · {r.step}</b>
+       <p>{r.codes.map((code:string)=>d.refs.find((v:Row)=>v.code===code)?.location||code).join('、')||'首条未关联到母题'}</p>
+       <small>{r.ms} ms · {r.missing.length?'还需'+r.missing.map((k:string)=>k==='note'?'讲义':'录播').join('、'):'已找到讲义和录播'}</small>
+      </div>)}
+    </div></details>}
     {["diagnosed","wait"].includes(plan.state)&&<Submit waiting={pending} onClick={explain}><GraduationCap size={17}/>开始诊断与复练</Submit>}
    </div>
  </Panel>

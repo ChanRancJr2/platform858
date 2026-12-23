@@ -136,11 +136,19 @@ def consume(engine,settings,stop,lane,waiting):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--init-only",action="store_true")
+    parser.add_argument("--prepare-lectures",action="store_true")
     args=parser.parse_args()
     os.environ.pop("ACADEMY_CLOUD_BATCH",None)
     settings=Settings.read()
     engine=connect(settings)
     initialize(engine)
+    if args.prepare_lectures:
+        # Admissions and tutoring must be usable before the first published work.
+        from .render import recording
+        from .fixtures import COURSE
+        for topic in COURSE:
+            print("核对模拟录播",topic,flush=True)
+            recording(topic)
     if args.init_only:
         engine.dispose()
         return

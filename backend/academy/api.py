@@ -540,6 +540,17 @@ def evidence(code:str,request:Request,user:User,repeat:bool=False):
     return FileResponse(location,filename=code+("-repeat" if repeat else "")+".jsonl",media_type="application/x-ndjson")
 
 
+@api.get("/platform/tools/{uid}")
+def tool_status(uid:UUID,request:Request,user:User):
+    from .protocols import tool_receipt
+    user.require("platform","admin")
+    with engine(request).connect() as c:
+        caller=row(c,"""SELECT actor,module FROM audit
+            WHERE entity=:id AND action='tool.begin' LIMIT 1""",id=uid.hex)
+        if not caller:raise HTTPException(404)
+        return tool_receipt(c,caller["actor"],caller["module"],uid.hex)
+
+
 @api.get("/platform/calls/{uid}")
 def invocation(uid:UUID,request:Request,user:User):
     user.require("platform")

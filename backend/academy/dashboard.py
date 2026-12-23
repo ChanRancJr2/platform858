@@ -82,6 +82,11 @@ def centre(c,user):
 
 
 def platform(c,user):
+    tools=rows(c,"""SELECT * FROM (
+        SELECT DISTINCT ON (entity) entity AS id,module,at,trace,detail->>'name' AS tool,
+              detail->>'status' AS state,detail->'count' AS count,detail->'duration_ms' AS duration_ms
+        FROM audit WHERE action IN ('tool.begin','tool.end') ORDER BY entity,seq DESC
+    ) receipt ORDER BY at DESC LIMIT 60""")
     counters=rows(c,"""SELECT module,model,count(*) calls,coalesce(sum(tokens_in),0) AS input,
         coalesce(sum(tokens_out),0) AS output,coalesce(sum(cost_micro_yuan),0) AS cost,
         count(*) FILTER(WHERE state='completed') AS completed,
@@ -93,7 +98,7 @@ def platform(c,user):
                        FROM experiment ORDER BY code,recorded_at DESC""")
     training=ROOT/"docs/evidence/lora-initial.json"
     lora=json.loads(training.read_text(encoding="utf8")) if training.is_file() else None
-    return dict(usage=counters,calls=logs,jobs=jobs(c,user,30),tests=scores,training=lora,
+    return dict(usage=counters,calls=logs,tools=tools,jobs=jobs(c,user,30),tests=scores,training=lora,
         budget=report_budget(),sources=row(c,"""SELECT count(*) AS total,count(embedding) AS vectors
           FROM chunk k JOIN source s ON k.source_id=s.id WHERE s.active AND 'platform'=ANY(s.permitted)"""),
         actions=rows(c,"""SELECT at,module,action,entity,trace FROM audit

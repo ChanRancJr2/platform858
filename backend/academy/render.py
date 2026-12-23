@@ -94,13 +94,19 @@ def recording(topic):
     folder=MEDIA/"lectures"/topic
     folder.mkdir(parents=True,exist_ok=True)
     target=folder/"lecture.mp4"
-    if target.exists() and (folder/"ready.json").exists(): return target
+    marker=folder/"ready.json"
+    if target.is_file() and marker.is_file():
+        try:
+            ready=json.loads(marker.read_text(encoding="utf8"))
+            if ready["bytes"]==target.stat().st_size and digest(target)==ready["sha256"]:return target
+        except (KeyError,ValueError,OSError):
+            pass
     title,body,page,_=COURSE[topic]
     sentences=[v+"。" for v in body.split("。") if v]
     cards=[dict(title=title,text=part,source=page) for part in sentences]
     images=slides(folder,cards,"wide",topic,"原课录播")
     length,_=narrated(folder,images,cards,target,minimum=26)
-    (folder/"ready.json").write_text(json.dumps(item(target,"source",seconds=length)),encoding="utf8")
+    marker.write_text(json.dumps(item(target,"source",seconds=length)),encoding="utf8")
     return target
 
 

@@ -155,7 +155,7 @@ def explain(engine,settings,actor,uid,person=None,*,benchmark=False,local=False)
             follow=assessment.unseen(c,rec["person"],q["topic"],q["kind"],[q["family"]],preferred=q["difficulty"])
             if follow:state="followup"
             else:teaching+=" 当前没有可用的未见母题，已请求教师补题。"
-        diagnosis.update(refs=refs,graph=graph,trace=result["trace"],explanation=teaching,
+        diagnosis.update(refs=refs,graph=graph,trace=result["trace"],rounds=result.get("rounds",[]),explanation=teaching,
                          revision="grounded-v3" if local else "method-v2",call=engine_id)
         c.execute(text("""UPDATE practice SET state=:s,diagnosis=:d,followup_id=:q WHERE id=:id"""),
                   dict(s=state,d=Jsonb(diagnosis),q=follow["id"] if follow else None,id=uid))

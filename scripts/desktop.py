@@ -83,7 +83,7 @@ def docker(action,trial=False):
 
 
 def invoke(module,*args,python=PYTHON):
-    label={"migrate":"检查数据库版本","worker":"核对演示数据和语音样本",
+    label={"migrate":"检查数据库版本","worker":"核对演示数据、语音与录播，首次使用需合成视频",
            "evaluations.report":"重算并载入评测样本","data_flow":"首次导入模拟咨询"}.get(module,module)
     print(label+"…",flush=True)
     with (RUNTIME/"startup.log").open("ab") as log:
@@ -151,7 +151,7 @@ def bootstrap():
     from academy.search import INDEX,elastic,rebuild
     cfg=Settings.read()
     invoke("migrate")
-    invoke("worker","--init-only")
+    invoke("worker","--init-only","--prepare-lectures")
     e=connect(cfg)
     with e.connect() as c:
         intake=row(c,"SELECT count(*) AS n FROM intake")["n"]

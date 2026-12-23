@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from time import perf_counter
+from typing import Literal
 from datetime import timedelta
 from uuid import uuid4
 
@@ -10,27 +12,89 @@ from pydantic import BaseModel,Field,ConfigDict
 from sqlalchemy import text
 from psycopg.types.json import Jsonb
 
-from .db import rows,audit
+from .db import row,rows,audit
 from .fixtures import offers,YEAR,DAY,fingerprint
 from .search import retrieve
 
 
-class Response(BaseModel):
-    model_config=ConfigDict(extra="forbid")
-    call_id:str
+class Strict(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+
+
+class PriceInput(Strict):
+    cohort:int=Field(default=YEAR,ge=2000,le=2100)
+
+
+class QueryInput(PriceInput):
+    question:str=Field(min_length=1,max_length=200)
+
+
+class ErrorInput(Strict):
+    limit:int=Field(default=5,ge=1,le=20)
+
+
+class PriceRow(Strict):
+    code:str
+    name:str
+    cohort:int
+    price_cents:int=Field(ge=0)
+    price:int=Field(ge=0)
+    replay_days:int=Field(ge=0)
+    reviews:int=Field(ge=0)
+    support:str
+    plan:str
+    start_on:str
+    end_on:str
+
+
+class CitationRow(Strict):
+    id:str
+    code:str
+    title:str
+    topic:str
+    kind:str
+    location:str
+    revision:int=Field(gt=0)
+    text:str
+    passage:str
+    score:float=Field(allow_inf_nan=False)
+
+
+class ErrorRow(Strict):
+    topic:str
+    mistake:str
+    total:int=Field(gt=0)
+
+
+INPUTS={"lookup_price":PriceInput,"search_handouts":QueryInput,"read_errors":ErrorInput}
+RESULTS={"lookup_price":PriceRow,"search_handouts":CitationRow,"read_errors":ErrorRow}
+
+
+class Response(Strict):
+    call_id:str=Field(pattern=r"^[0-9a-f]{32}$")
     rows:list[dict]
-    tool:str
+    tool:Literal["lookup_price","search_handouts","read_errors"]
+
+    def checked(self):
+        for item in self.rows:
+            RESULTS[self.tool].model_validate(item)
+            if self.tool=="lookup_price" and item["price"]*100!=item["price_cents"]:
+                raise ValueError("报价单位不一致")
+        return self.model_dump()
 
 
-def server(engine,settings,actor,module):
+def server(engine,settings,actor,module,call_id,digest):
     from mcp.server.fastmcp import FastMCP
     service=FastMCP("858-course-readonly",log_level="ERROR")
 
     def result(name,data):
-        trace=uuid4().hex
+        answer=Response(call_id=call_id,rows=json.loads(json.dumps(data,default=str)),tool=name)
+        # Commit at the tool boundary before returning an MCP frame. A client can lose the frame.
+        checked=answer.checked()
         with engine.begin() as c:
-            audit(c,actor,module,"mcp."+name,trace,count=len(data))
-        return Response(call_id=trace,rows=json.loads(json.dumps(data,default=str)),tool=name)
+            c.execute(text("""INSERT INTO checkpoint(module,scope,node,revision,dependencies,output)
+                VALUES(:m,:s,:n,1,:d,:v)"""),dict(m=module,s="mcp/"+call_id,n=name,d=digest,v=Jsonb(checked)))
+        return answer
 
     @service.tool()
     def lookup_price(cohort:int=YEAR)->Response:
@@ -60,9 +124,9 @@ def server(engine,settings,actor,module):
     return service
 
 
-async def mcp_request(engine,settings,actor,module,name,arguments):
+async def mcp_request(engine,settings,actor,module,name,arguments,call_id):
     from mcp.shared.memory import create_connected_server_and_client_session
-    srv=server(engine,settings,actor,module)
+    srv=server(engine,settings,actor,module,call_id,fingerprint([actor,module,name,arguments]))
     async with create_connected_server_and_client_session(srv,read_timeout_seconds=timedelta(seconds=200)) as session:
         tools=await session.list_tools()
         if name not in [t.name for t in tools.tools]: raise ValueError("未知工具")
@@ -71,12 +135,76 @@ async def mcp_request(engine,settings,actor,module,name,arguments):
             raise RuntimeError("MCP tool rejected")
         packet=response.structuredContent or json.loads(response.content[0].text)
         answer=Response.model_validate(packet)
-        if answer.tool!=name: raise ValueError("工具返回不符")
-        return answer.model_dump()
+        if answer.tool!=name or answer.call_id!=call_id:raise ValueError("工具返回不符")
+        return answer.checked()
 
 
-def mcp(engine,settings,actor,module,name,arguments):
-    return asyncio.run(mcp_request(engine,settings,actor,module,name,arguments))
+def tool_receipt(c,actor,module,call_id):
+    """Poll by the caller's original ID. A pending request never triggers another invocation."""
+    meta=row(c,"""SELECT at,trace,detail FROM audit WHERE entity=:uid AND actor=:a AND module=:m
+        AND action IN ('tool.begin','tool.end') ORDER BY seq DESC LIMIT 1""",uid=call_id,a=actor,m=module)
+    if not meta:return None
+    info=meta["detail"]
+    done=row(c,"""SELECT output FROM checkpoint WHERE module=:m AND scope=:s AND node=:n
+                AND dependencies=:d AND revision=1""",m=module,s="mcp/"+call_id,n=info["name"],d=info["digest"])
+    if not done and info["status"]=="completed":return {**info,"status":"unknown"}
+    if done:
+        answer=Response.model_validate(done["output"]).checked()
+        if info.get("result_digest") and info["result_digest"]!=fingerprint(answer):raise ValueError("回执完整性异常")
+        if info["name"]=="search_handouts" and answer["rows"]:
+            ids=[x["id"] for x in answer["rows"]]
+            n=row(c,"""SELECT count(*) AS n FROM source WHERE id=ANY(CAST(:ids AS uuid[]))
+                AND active AND :m=ANY(permitted)""",m=module,ids=ids)
+            if n["n"]!=len(set(ids)):return {**info,"status":"outdated"}
+        if info["name"]=="lookup_price":
+            current=offers(c,info["arguments"]["cohort"])
+            if fingerprint(current)!=fingerprint(answer["rows"]):return {**info,"status":"outdated"}
+        info={**info,"answer":answer,"status":"completed","count":len(answer["rows"]),"result_digest":fingerprint(answer)}
+    return dict(info,call_id=call_id,at=meta["at"],trace=meta["trace"],module=module)
+
+
+def mcp(engine,settings,actor,module,name,arguments,*,call_id=None):
+    from langchain_core.tools import StructuredTool
+    if name not in INPUTS:raise ValueError("未知工具")
+    params=INPUTS[name].model_validate(arguments).model_dump()
+    call_id=call_id or uuid4().hex
+    if len(call_id)!=32 or any(ch not in "0123456789abcdef" for ch in call_id):raise ValueError("调用号")
+    digest=fingerprint([actor,module,name,params])
+    with engine.begin() as c:
+        c.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:uid,858))"),dict(uid=call_id))
+        if row(c,"SELECT 1 AS used FROM audit WHERE action='tool.begin' AND entity=:uid LIMIT 1",uid=call_id):
+            previous=tool_receipt(c,actor,module,call_id)
+            if not previous or previous["digest"]!=digest:raise ValueError("工具调用号与请求不一致")
+            if previous["status"]!="completed":raise RuntimeError("按原调用号查询工具状态")
+            return previous["answer"]
+        audit(c,actor,module,"tool.begin",call_id,name=name,arguments=params,digest=digest,status="pending")
+
+    def invoke(**values):
+        return asyncio.run(mcp_request(engine,settings,actor,module,name,values,call_id))
+    tool=StructuredTool.from_function(func=invoke,name=name,description="858 只读工具 "+name,args_schema=INPUTS[name])
+    start=perf_counter()
+    result=None
+    status="failed"
+    try:
+        packet=tool.invoke(params)
+        result=Response.model_validate(packet).checked()
+        status="completed"
+        return result
+    except TimeoutError:
+        status="unknown"
+        raise
+    finally:
+        elapsed=round((perf_counter()-start)*1000)
+        with engine.begin() as c:
+            if not result:
+                saved=row(c,"""SELECT output FROM checkpoint WHERE module=:m AND scope=:s AND node=:n
+                    AND dependencies=:d AND revision=1""",m=module,s="mcp/"+call_id,n=name,d=digest)
+                if saved:
+                    result=saved["output"]
+                    status="completed"
+            audit(c,actor,module,"tool.end",call_id,name=name,arguments=params,digest=digest,status=status,
+                  duration_ms=elapsed,count=len(result["rows"]) if result else 0,
+                  result_digest=fingerprint(result) if result else None)
 
 
 async def delegate(channel,brief,write):
