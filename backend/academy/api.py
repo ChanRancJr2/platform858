@@ -578,6 +578,7 @@ class Assignment(Ticket):
     blueprint:bank.Blueprint
     formal:bool=False
     roster:list[str]|None=None
+    approved:str|None=Field(default=None,pattern=r"^[a-f0-9]{64}$")
 
 
 @api.post("/assessment/papers")
@@ -591,7 +592,8 @@ def assign(payload:Assignment,request:Request,user:User):
         if old:
             if old["payload"]["digest"]!=digest:raise jobs.Conflict("组卷条件已变化")
             return old["payload"]["result"]
-        result=assessment.assign(c,user.id,payload.blueprint,payload.name,payload.formal,payload.roster)
+        result=assessment.assign(c,user.id,payload.blueprint,payload.name,payload.formal,payload.roster,
+                                 approved=payload.approved)
         c.execute(text("""INSERT INTO event(scope,entity,action,payload,business_key)
            VALUES('assessment',:id,'assign',:payload,:key)"""),dict(id=result.get("id",user.id),
                  payload=Jsonb(dict(digest=digest,result=result)),key=key))

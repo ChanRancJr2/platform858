@@ -1,0 +1,253 @@
+{
+  "before": {
+    "stack": "course858",
+    "tables": {
+      "source": {
+        "rows": 26,
+        "sha256": "2c38084aefd770aa3cad2de365749fd73757f3b50fcecb453550ef3a3c5c5f35"
+      },
+      "chunk": {
+        "rows": 48,
+        "sha256": "3c55f3dec1987016489ce2e76ada627847072bed0bc80a0c48ae4d78a27a525c"
+      },
+      "offering": {
+        "rows": 6,
+        "sha256": "2888c119e9a394b143718202e572af332008cf8ca5757c2332f5c16af56d47cc"
+      },
+      "intake": {
+        "rows": 1,
+        "sha256": "ac16c5b077ef6a8e8ea269da9199d76f8d970bc5cdb850c770ee0b636f11466a"
+      },
+      "conversation_case": {
+        "rows": 8,
+        "sha256": "a5f6c931265750e105ebe60511dbf242a0090299477a39e4e5cadbaf29b08ce9"
+      },
+      "project": {
+        "rows": 8,
+        "sha256": "6b49d533a2efbcbdd2d22191b94d0307653f022585647b18d5ffd7290718fe1e"
+      },
+      "work": {
+        "rows": 40,
+        "sha256": "def6682c6c69aab2fde1565cec60760296797164c56f7c483249dccfb8d9ec40"
+      },
+      "edition": {
+        "rows": 46,
+        "sha256": "9b552d3361aef6d22b3233b7aa866e117d50d0054fc2e082ee33b3d622032193"
+      },
+      "thread": {
+        "rows": 9,
+        "sha256": "cf113b5e6406005fb2b28b6257b426cc68fc8876b5816ee227b0642b444a8572"
+      },
+      "inbound": {
+        "rows": 40,
+        "sha256": "186a7d1310bb728c0f5f1d83e238a3023abdf0836a8f1f95695ae61a7fbbba2b"
+      },
+      "outbound": {
+        "rows": 36,
+        "sha256": "2b4bd59457f63679c14a409d3866b1bff06b09e03e0bdd5e248bc2ec9902d686"
+      },
+      "booking": {
+        "rows": 9,
+        "sha256": "75dfa995ce57d61a54e675b9ee7231fc1c9c0cc1bec06a5a8ab39be6e0c1d9ea"
+      },
+      "payment": {
+        "rows": 18,
+        "sha256": "8347de3f748c8a527185887c1d38ae4350fcd8ed162c0ef906e4c377c298c053"
+      },
+      "roster": {
+        "rows": 9,
+        "sha256": "ec10a09ac7862c346a3ba003c59af4469f9b55530a12e2232ef627a3300f7926"
+      },
+      "question": {
+        "rows": 94,
+        "sha256": "b20e61e981f72c79ece711eac4deb08787ae1caf088e9234c6a94da549b21440"
+      },
+      "paper": {
+        "rows": 8,
+        "sha256": "333b11fa1756daeaeb9c31af2fd0d933ed91c414101f7cc86d1cfb3064c99f32"
+      },
+      "submission": {
+        "rows": 10,
+        "sha256": "cec006aeb847f4826adc29c1fd63d1c26387924f46d2470568736dee1a092ac5"
+      },
+      "grade": {
+        "rows": 22,
+        "sha256": "eae55fd3b95d2decf2242eb1dcd6b129a9fa9341ffe689d87434e7b573172e70"
+      },
+      "practice": {
+        "rows": 10,
+        "sha256": "b7fcce8be1a852ef043a6b2bb244b62236a43aca4fc94586595cfa1478bcc517"
+      },
+      "attempt": {
+        "rows": 32,
+        "sha256": "180e710c8627e6e37cda8eb492e2a7fe6625cfabe75f40200fa09ff818e7ed92"
+      },
+      "memory": {
+        "rows": 10,
+        "sha256": "c7ee326ffea12fdc110b4a2687c78521f7a70157993f4f7f9233cc1428f88585"
+      },
+      "report": {
+        "rows": 10,
+        "sha256": "f404457b743c894bbdc81d32516bed49d8c1470b35d7924839eecd0c1ab4d2f7"
+      },
+      "experiment": {
+        "rows": 12,
+        "sha256": "2d9b6c2c755783345fd71f96af6ff439ebed428c77eb70b27fe41acb01e9265b"
+      },
+      "call_receipt": {
+        "rows": 201,
+        "sha256": "926bf91ba5316808b52f8644354537afc157fd71788e637b8d752155754ffab4"
+      },
+      "job": {
+        "rows": 166,
+        "sha256": "826f30dbf92ae12c5e8c73dbc99baa9619fee2c8b2bbd498a94a6e07585ec3a0"
+      }
+    },
+    "files": 216,
+    "cloud": [
+      {
+        "model": "deepseek-v4.1-flash-1214",
+        "state": "completed",
+        "calls": 2,
+        "estimated_micro_yuan": 1204,
+        "tokens_in": 262,
+        "tokens_out": 85
+      },
+      {
+        "model": "qwen-flash",
+        "state": "completed",
+        "calls": 70,
+        "estimated_micro_yuan": 17634,
+        "tokens_in": 18235,
+        "tokens_out": 9907
+      }
+    ],
+    "files_sha256": "806bef580e37b62878a5903bf82c11108703e86ef393b2ddaf00b0cea18cbc9e"
+  },
+  "after": {
+    "stack": "course858",
+    "tables": {
+      "source": {
+        "rows": 26,
+        "sha256": "2c38084aefd770aa3cad2de365749fd73757f3b50fcecb453550ef3a3c5c5f35"
+      },
+      "chunk": {
+        "rows": 48,
+        "sha256": "3c55f3dec1987016489ce2e76ada627847072bed0bc80a0c48ae4d78a27a525c"
+      },
+      "offering": {
+        "rows": 6,
+        "sha256": "2888c119e9a394b143718202e572af332008cf8ca5757c2332f5c16af56d47cc"
+      },
+      "intake": {
+        "rows": 1,
+        "sha256": "ac16c5b077ef6a8e8ea269da9199d76f8d970bc5cdb850c770ee0b636f11466a"
+      },
+      "conversation_case": {
+        "rows": 8,
+        "sha256": "a5f6c931265750e105ebe60511dbf242a0090299477a39e4e5cadbaf29b08ce9"
+      },
+      "project": {
+        "rows": 8,
+        "sha256": "6b49d533a2efbcbdd2d22191b94d0307653f022585647b18d5ffd7290718fe1e"
+      },
+      "work": {
+        "rows": 40,
+        "sha256": "def6682c6c69aab2fde1565cec60760296797164c56f7c483249dccfb8d9ec40"
+      },
+      "edition": {
+        "rows": 46,
+        "sha256": "9b552d3361aef6d22b3233b7aa866e117d50d0054fc2e082ee33b3d622032193"
+      },
+      "thread": {
+        "rows": 9,
+        "sha256": "cf113b5e6406005fb2b28b6257b426cc68fc8876b5816ee227b0642b444a8572"
+      },
+      "inbound": {
+        "rows": 40,
+        "sha256": "186a7d1310bb728c0f5f1d83e238a3023abdf0836a8f1f95695ae61a7fbbba2b"
+      },
+      "outbound": {
+        "rows": 36,
+        "sha256": "2b4bd59457f63679c14a409d3866b1bff06b09e03e0bdd5e248bc2ec9902d686"
+      },
+      "booking": {
+        "rows": 9,
+        "sha256": "75dfa995ce57d61a54e675b9ee7231fc1c9c0cc1bec06a5a8ab39be6e0c1d9ea"
+      },
+      "payment": {
+        "rows": 18,
+        "sha256": "8347de3f748c8a527185887c1d38ae4350fcd8ed162c0ef906e4c377c298c053"
+      },
+      "roster": {
+        "rows": 9,
+        "sha256": "ec10a09ac7862c346a3ba003c59af4469f9b55530a12e2232ef627a3300f7926"
+      },
+      "question": {
+        "rows": 94,
+        "sha256": "b20e61e981f72c79ece711eac4deb08787ae1caf088e9234c6a94da549b21440"
+      },
+      "paper": {
+        "rows": 8,
+        "sha256": "333b11fa1756daeaeb9c31af2fd0d933ed91c414101f7cc86d1cfb3064c99f32"
+      },
+      "submission": {
+        "rows": 10,
+        "sha256": "cec006aeb847f4826adc29c1fd63d1c26387924f46d2470568736dee1a092ac5"
+      },
+      "grade": {
+        "rows": 22,
+        "sha256": "eae55fd3b95d2decf2242eb1dcd6b129a9fa9341ffe689d87434e7b573172e70"
+      },
+      "practice": {
+        "rows": 10,
+        "sha256": "b7fcce8be1a852ef043a6b2bb244b62236a43aca4fc94586595cfa1478bcc517"
+      },
+      "attempt": {
+        "rows": 32,
+        "sha256": "180e710c8627e6e37cda8eb492e2a7fe6625cfabe75f40200fa09ff818e7ed92"
+      },
+      "memory": {
+        "rows": 10,
+        "sha256": "c7ee326ffea12fdc110b4a2687c78521f7a70157993f4f7f9233cc1428f88585"
+      },
+      "report": {
+        "rows": 10,
+        "sha256": "f404457b743c894bbdc81d32516bed49d8c1470b35d7924839eecd0c1ab4d2f7"
+      },
+      "experiment": {
+        "rows": 12,
+        "sha256": "2d9b6c2c755783345fd71f96af6ff439ebed428c77eb70b27fe41acb01e9265b"
+      },
+      "call_receipt": {
+        "rows": 201,
+        "sha256": "926bf91ba5316808b52f8644354537afc157fd71788e637b8d752155754ffab4"
+      },
+      "job": {
+        "rows": 166,
+        "sha256": "826f30dbf92ae12c5e8c73dbc99baa9619fee2c8b2bbd498a94a6e07585ec3a0"
+      }
+    },
+    "files": 216,
+    "cloud": [
+      {
+        "model": "deepseek-v4.1-flash-1214",
+        "state": "completed",
+        "calls": 2,
+        "estimated_micro_yuan": 1204,
+        "tokens_in": 262,
+        "tokens_out": 85
+      },
+      {
+        "model": "qwen-flash",
+        "state": "completed",
+        "calls": 70,
+        "estimated_micro_yuan": 17634,
+        "tokens_in": 18235,
+        "tokens_out": 9907
+      }
+    ],
+    "files_sha256": "806bef580e37b62878a5903bf82c11108703e86ef393b2ddaf00b0cea18cbc9e"
+  },
+  "equal": true
+}

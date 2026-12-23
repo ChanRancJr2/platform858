@@ -25,9 +25,36 @@ def pool(c):
         ORDER BY q.id""", year=YEAR)
 
 
-def assign(c, actor, blueprint, name, formal=False, roster=None, **opts):
+def propose(c,actor,specs,name,formal,roster,approved,**opts):
+    base=[q for q in pool(c) if q["id"]!="variant-shift-1"]
+    selection=bank.solve(base,specs,**opts)
+    if selection["status"]=="conflict" and "shift" in specs.topics and specs.proof:
+        ready=bank.stored_candidate(c)
+        if ready:
+            candidate,source=ready
+            result=bank.solve([*base,candidate],specs,**opts)
+            if result["status"]=="feasible" and candidate["id"] in result["selected"]:
+                token=fingerprint([actor,specs.model_dump(),name,formal,roster,source,candidate])
+                if not approved:
+                    preview=dict(token=token,location=source["location"],revision=source["revision"],
+                        focus=candidate["rubric"][0]["error"],prompt=candidate["prompt"],
+                        solution=candidate["answer"]["step"],criteria=candidate["attributes"]["criteria"],
+                        call=candidate["attributes"]["call"],points=result["points"],minutes=result["minutes"])
+                    audit(c,actor,"assessment","candidate.preview",name,token=token,call=preview["call"])
+                    return dict(selection,candidate=preview)
+                if token==approved:
+                    bank.persist(c,candidate)
+                    checked=items(c,[candidate["id"]])[0]
+                    if checked["fingerprint"]!=candidate["fingerprint"]:raise jobs.Conflict("补题内容已更新")
+                    audit(c,actor,"assessment","candidate.confirm",name,token=token,question=candidate["id"])
+                    return dict(result,approved=token)
+    if approved:raise jobs.Conflict("组卷条件或候选已经变化，请重新核对")
+    return selection
+
+
+def assign(c, actor, blueprint, name, formal=False, roster=None, *, approved=None, **opts):
     specs = bank.Blueprint.model_validate(blueprint)
-    selection = bank.solve(pool(c), specs, **opts)
+    selection = propose(c,actor,specs,name,formal,roster,approved,**opts)
     if selection["status"] != "feasible":
         audit(c, actor, "assessment", "paper."+selection["status"], name, diagnostics=selection)
         return selection

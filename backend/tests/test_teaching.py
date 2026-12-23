@@ -132,3 +132,25 @@ def test_hints_and_unseen_retest():
         assert done["independent"] and done["correct"] and done["state"]=="mastered"
         tx.rollback()
     engine.dispose()
+
+@db
+def test_teacher_reviews_verified_shortage_before_assigning():
+    from academy.evaluations.lab import database
+    from uuid import uuid4
+    with database(Settings.read(),uuid4().hex) as e,e.begin() as c:
+        bank.setup(c)
+        config=dict(topics=["shift"],choice=0,number=0,proof=7,total=35,minutes=50,difficulty=3)
+        preview=exam.assign(c,"teacher",config,"补题核对",False,["S01"])
+        assert preview["status"]=="conflict" and "id" not in preview
+        detail=preview["candidate"]
+        assert detail["points"]==35 and detail["minutes"]==49 and len(detail["criteria"])==2
+        assert not any(q["id"]=="variant-shift-1" for q in exam.pool(c))
+        approval=detail["token"]
+        with pytest.raises(jobs.Conflict,match="变化"):
+            exam.assign(c,"teacher",config,"补题核对",False,["S02"],approved=approval)
+        ready=exam.assign(c,"teacher",config,"补题核对",False,["S01"],approved=approval)
+        assert ready["status"]=="feasible" and ready["selected"].count("variant-shift-1")==1
+        assert len({q["family"] for q in exam.items(c,ready["selected"])})==7
+        assert all("answer" not in q for q in exam.paper(c,ready["id"],"S01")["questions"])
+        impossible=exam.assign(c,"teacher",dict(config,minutes=10),"时长冲突",False,["S01"])
+        assert impossible["status"]=="conflict" and not impossible.get("candidate")

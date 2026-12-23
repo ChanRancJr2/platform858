@@ -12,23 +12,34 @@ function Create({data,close}:{data:Row;close:()=>void}){
  const [bp,setBp]=useState<Row>({topics:Object.keys(session.topics),choice:1,number:1,proof:1,total:10,minutes:18,difficulty:3})
  const [roster,setRoster]=useState<string[]>(data.roster.map((r:Row)=>r.person))
  const [issue,setIssue]=useState("")
+ const [candidate,setCandidate]=useState<Row>()
  const toggle=(arr:string[],v:string)=>arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]
  const calc=bp.choice*2+bp.number*3+bp.proof*5
- const create=()=>act(()=>api('/assessment/papers',{name,blueprint:bp,formal,roster,key:key()}),r=>{
+ const create=()=>act(()=>api('/assessment/papers',{name,blueprint:bp,formal,roster,key:key(),approved:candidate?.token}),r=>{
    if(r.status==='feasible'){notice("已组卷 · "+r.points+" 分，预计 "+r.minutes+" 分钟");close();go('assessment',r.id)}
+   else if(r.candidate){setCandidate(r.candidate);setIssue("")}
    else setIssue(r.status==="conflict"?"条件冲突，"+r.conflicts.join("，"):"本次求解超时，请调整条件后重试")
  })
  const num=(field:string,label:string,max=10,min=0)=><label key={field}>{label}<input type="number" required min={min} max={max} value={bp[field]} onChange={e=>setBp({...bp,[field]:Number(e.target.value)})}/></label>
- return <Modal title="智能组卷" onClose={close} large><form className="pad stack" onSubmit={e=>{e.preventDefault();void create()}}>
+ const reset=()=>{setIssue("");setCandidate(undefined)}
+ return <Modal title="智能组卷" onClose={close} large><form className="pad stack" onChange={reset} onSubmit={e=>{e.preventDefault();void create()}}>
   <div className="grid2"><label>任务名称<input required maxLength={60} value={name} onChange={e=>setName(e.target.value)}/></label>
   <label>评阅方式<select value={formal?"exam":"practice"} onChange={e=>setFormal(e.target.value==='exam')}><option value="practice">日常练习 · 复核后自动反馈</option><option value="exam">正式测验 · 由教师签分</option></select></label></div>
-  <h3>考点范围</h3><div className="row wrap">{Object.entries(session.topics).map(([k,n])=><label className="check" key={k}><input type="checkbox" checked={bp.topics.includes(k)} onChange={()=>setBp({...bp,topics:toggle(bp.topics,k)})}/>{n}</label>)}</div>
+  <div className="between wrap"><h3>考点范围</h3><button type="button" className="link" disabled={pending} onClick={()=>{reset();setBp({topics:['shift'],choice:0,number:0,proof:7,total:35,minutes:50,difficulty:3})}}>试用题量不足示例</button></div>
+  <div className="row wrap">{Object.entries(session.topics).map(([k,n])=><label className="check" key={k}><input type="checkbox" checked={bp.topics.includes(k)} onChange={()=>setBp({...bp,topics:toggle(bp.topics,k)})}/>{n}</label>)}</div>
   <div className="grid3">{num('choice','选择题 · 2 分 / 题')}{num('number','数值题 · 3 分 / 题')}{num('proof','推导题 · 5 分 / 题')}{num('total','目标总分',150,1)}{num("minutes","时间上限（分钟）",180,1)}{num("difficulty","难度上限（1–5）",5,1)}</div>
-  <div className="between wrap"><small>按当前配置，合计 {calc} 分，至少 {bp.choice*2+bp.number*4+bp.proof*7} 分钟。</small><button className="link" type="button" onClick={()=>setBp({...bp,total:calc})}>按题型更新总分</button></div>
+  <div className="between wrap"><small>按当前配置，合计 {calc} 分，至少 {bp.choice*2+bp.number*4+bp.proof*7} 分钟。</small><button className="link" type="button" onClick={()=>{reset();setBp({...bp,total:calc})}}>按题型更新总分</button></div>
   <h3>分配学员 · {roster.length} 人</h3>
   <div className="row wrap">{data.roster.map((r:Row)=><label className="check" key={r.person}><input type="checkbox" checked={roster.includes(r.person)} onChange={()=>setRoster(toggle(roster,r.person))}/>{r.name}</label>)}</div>
   {issue&&<div role="alert" className="warn">{issue}</div>}
-  <div className="between wrap"><small>可选题库 {data.pool.n} 题 · {data.pool.families} 道母题</small><Submit waiting={pending} disabled={!roster.length||!bp.topics.length}>求解并分配 <ArrowRight size={15}/></Submit></div>
+  {candidate&&<section className="note stack">
+   <div className="between wrap"><h3>需补充 1 道题</h3><Pill>验算通过</Pill></div>
+   <small>采用已有 Qwen 输出 · {candidate.location} 第 {candidate.revision} 版 · 错因为{candidate.focus}</small>
+   <p>{candidate.prompt}</p><p><b>参考解答　</b>{candidate.solution}</p>
+   <div><b>评分点</b>{candidate.criteria.map((s:string,i:number)=><p key={i}>{i+1}. {s}</p>)}</div>
+   <small>补充后可满足 {candidate.points} 分、{candidate.minutes} 分钟。确认后才分配给学员。</small>
+  </section>}
+  <div className="between wrap"><small>可选题库 {data.pool.n} 题 · {data.pool.families} 道母题</small><Submit waiting={pending} disabled={!roster.length||!bp.topics.length}>{candidate?'确认补题并分配':'求解并分配'} <ArrowRight size={15}/></Submit></div>
  </form></Modal>
 }
 

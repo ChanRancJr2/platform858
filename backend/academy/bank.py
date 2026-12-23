@@ -253,10 +253,44 @@ class Variant(BaseModel):
 
 def validate_variant(v):
     compact=re.sub(r"\s+","",v.prompt).replace("，",",").replace("−","-")
-    if not ("[3,8]" in compact and "x(t-7)" in compact and "左" in compact and
-            v.expression.replace(" ","") in {"3+7","7+3"} and
-            equivalent(v.expression,"3+7") and v.value==10 and v.unit=="s"):
+    interval=list(dict.fromkeys(re.findall(r"\[(-?\d{1,4}),(-?\d{1,4})\]",compact)))
+    offset=list(dict.fromkeys(re.findall(r"x\(t-(\d{1,4})\)",compact)))
+    if len(interval)!=1 or len(offset)!=1 or "左端点" not in compact:
+        raise ValueError("变式缺少唯一的区间、位移或求解目标")
+    start,end=map(int,interval[0])
+    delta=int(offset[0])
+    if not (start<end and v.expression.replace(" ","") in {f"{start}+{delta}",f"{delta}+{start}"} and
+            equivalent(v.expression,str(start+delta)) and v.value==start+delta and v.unit=="s"
+            and len({k.strip() for k in v.criteria if k.strip()})==2):
         raise ValueError("变式验算不通过")
+
+
+def verified_candidate(v,receipt):
+    validate_variant(v)
+    q=question("shift","proof",1)
+    q.update(id="variant-shift-1",family="shift-gen-a",prompt=v.prompt,
+             answer=dict(expr=v.expression,step=v.explanation,value=str(v.value),unit=v.unit))
+    q["attributes"].update(engine="Qwen",call=receipt,criteria=v.criteria,verified=True)
+    q["fingerprint"]=fingerprint([q["prompt"],q["answer"]])
+    return q
+
+
+def stored_candidate(c):
+    """Reuse the approved model output locally. It is never recorded as a new inference."""
+    from .settings import ROOT
+    saved=json.loads((ROOT/"docs/evidence/teaching.json").read_text(encoding="utf8"))["variant"]
+    a=saved["answer"]
+    attrs=saved["attributes"]
+    v=Variant(prompt=saved["prompt"],expression=a["expr"],value=a["value"],unit=a["unit"],
+              explanation=a["step"],criteria=attrs["criteria"])
+    q=verified_candidate(v,attrs["call"])
+    source=row(c,"""SELECT id,location,revision,digest FROM source WHERE id=:id AND active
+               AND cohort=:year AND kind='note' AND 'assessment'=ANY(permitted) FOR SHARE""",
+               id=q["source_id"],year=attrs["cohort"])
+    if not source or source["location"]!=attrs["location"]:return None
+    existing=row(c,"SELECT active,fingerprint FROM question WHERE id=:id FOR SHARE",id=q["id"])
+    if existing and (not existing["active"] or existing["fingerprint"]!=q["fingerprint"]):return None
+    return q,source
 
 
 def generate(engine,actor="demo"):
@@ -269,12 +303,7 @@ def generate(engine,actor="demo"):
     result=call(engine,module="assessment",task=TRIAL+"/variant",operation="generate",messages=msg,
                 actor=actor,json_output=True,max_tokens=530)
     v=Variant.model_validate_json(result["text"])
-    validate_variant(v)
-    q=question("shift","proof",1)
-    q.update(id="variant-shift-1",family="shift-gen-a",prompt=v.prompt,
-             answer=dict(expr=v.expression,step=v.explanation,value=str(v.value),unit=v.unit))
-    q["attributes"].update(engine="Qwen",call=result["id"],criteria=v.criteria,verified=True)
-    q["fingerprint"]=fingerprint([q["prompt"],q["answer"]])
+    q=verified_candidate(v,result["id"])
     with engine.begin() as c:
         persist(c,q)
         audit(c,actor,"assessment","candidate.verified",q["id"],call=result["id"])
