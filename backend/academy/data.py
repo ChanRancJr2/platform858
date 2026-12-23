@@ -1,0 +1,177 @@
+"""Synthetic admissions exports -> restricted originals -> redacted cases -> shared facts."""
+from __future__ import annotations
+from collections import defaultdict,Counter
+from datetime import datetime,timedelta
+from itertools import groupby
+import re
+import json
+import polars as pl
+from sqlalchemy import text
+from psycopg.types.json import Jsonb
+
+from .db import audit,row,rows
+from .fixtures import DATASET,DAY,YEAR,TOPICS,fingerprint
+
+
+def messages():
+    cases=[
+        ("时间安排","在职备考，每天下班才有空。","先问每周空闲，再给一周学习量和回看说明。","weekly","won"),
+        ("时间安排","白天上班，晚上能跟上课吗？","展示每周学习量，确认能否周末复习。","weekly","lost"),
+        ("基础薄弱","数学基础不稳，卷积听不懂怎么办？","先看端点示意，再安排一次入门试听。","conv-clip","won"),
+        ("基础薄弱","刚开始学，可以试听卷积吗？","先发课程样章，问卡在哪一步。","conv-note","unknown"),
+        ("课后指导","听懂了自己做不出来，怎么练？","区分选错方法和中途算错，再对比批改。","feedback","won"),
+        ("课后指导","作业能改几次？","问清预算并查当前批改频次，不能使用旧报价。","weekly","lost"),
+        ("预算","预算有限，有哪些班型？","确认届别与预算，再按有效期查价格。","weekly","unknown"),
+        ("预算","原来有 860 元的优惠吗？","历史优惠已过期，核对本期价。","weekly","lost"),
+    ]
+    for i,(tag,ask,reply,asset,outcome) in enumerate(cases):
+        for j,(speaker,body) in enumerate([("student",ask),("advisor",reply),("student","这个我收到了，想继续了解。")]):
+            rec={"message_id":f"syn-{i}-{j}","alias":f"模拟考生{i+1}","granted":True,
+                 "at":f"2026-11-{11+i+(j==2):02}T{['19:00','19:02','10:03'][j]}:00+08:00",
+                 "speaker":speaker,"text":body,"intent":tag if j<2 else "",
+                 "stage":"基础阶段" if i<4 else "强化阶段","asset":asset if j==1 else "",
+                 "outcome":outcome if j==2 else ""}
+            yield rec
+            if j==1 and i in (0,2): yield rec.copy()
+    yield {**rec,"message_id":"rejected","granted":False,"alias":"未授权示例"}
+
+
+def normalize(raw):
+    if not raw: raise ValueError("empty export")
+    # A denied duplicate invalidates the entire message.
+    df=pl.DataFrame(raw)
+    valid=df.filter(pl.col("granted").all().over("message_id"))
+    valid=valid.unique(subset=["message_id"],keep="first",maintain_order=True)
+    names={k:"id-"+fingerprint([DATASET,k])[:12] for k in valid["alias"].unique()}
+    clean=(valid.with_columns(
+        pl.col("alias").replace_strict(names).alias("person"),
+        pl.col("text").str.replace_all(r"1[3-9]\d{9}","[手机已遮盖]").str.replace_all(
+            r"[\w.-]+@[\w.-]+\.\w+","[邮箱已遮盖]").str.replace_all(r"模拟考生\d+","[学员]").alias("text")
+    ).drop("alias","granted").sort("person","at","message_id")).to_dicts()
+    return clean
+
+
+def split(clean):
+    cases=[]
+    for who,events in groupby(clean,key=lambda r:r["person"]):
+        active=None
+        for r in events:
+            t=datetime.fromisoformat(r["at"])
+            follows=bool(re.match("这个|那[段个]|上次|听完|还是",r["text"]))
+            same=active and (r["intent"]==active["concern"] or (not r["intent"] and follows))
+            if not (same and (t-last)<=timedelta(hours=48)):
+                active=dict(id=r["message_id"],person=who,dialogue=[],concern=r["intent"] or "待核实",
+                            strategy="",assets=[],outcome="unknown",stage=r["stage"])
+                cases.append(active)
+            if r["speaker"]=="advisor": active["strategy"]=r["text"]
+            if r["asset"]: active["assets"].append(r["asset"])
+            if r["outcome"]: active["outcome"]=r["outcome"]
+            active["dialogue"].append({k:r[k] for k in ("message_id","at","speaker","text","asset")})
+            last=t
+    return cases
+
+
+def ingest(c,raw=None):
+    raw=list(messages()) if raw is None else raw
+    clean=normalize(raw)
+    cases=split(clean)
+    batch=fingerprint(raw)
+    accepted=[r for r in raw if r["message_id"] in {item["message_id"] for item in clean}]
+    summary=dict(input=len(raw),denied=len(raw)-len(accepted),duplicates=len(accepted)-len(clean),
+                 messages=len(clean),cases=len(cases),outcomes=dict(Counter(x["outcome"] for x in cases)))
+    rec=row(c,"""INSERT INTO intake(batch,source_group,source_version,original,normalized,summary)
+          VALUES(:b,:src,:ver,:raw,:norm,:summary) ON CONFLICT DO NOTHING RETURNING batch""",
+          b=batch,src=DATASET,ver="export.1",raw=Jsonb(accepted),norm=Jsonb(clean),summary=Jsonb(summary))
+    if rec:
+        for x in cases:
+            c.execute(text("""INSERT INTO conversation_case(id,batch,person,dialogue,concern,strategy,assets,outcome,stage)
+                VALUES(:id,:batch,:person,:dialogue,:concern,:strategy,:assets,:outcome,:stage)
+                ON CONFLICT (id) DO NOTHING"""),dict(x,batch=batch,dialogue=Jsonb(x["dialogue"])))
+        audit(c,"demo","data","intake",batch,**summary)
+    return dict(summary,batch=batch[:12],reused=not bool(rec))
+
+
+def cases_for(c,concern,person,at):
+    return rows(c,"""SELECT id,concern,strategy,assets,outcome FROM conversation_case
+        WHERE concern=:concern AND person<>:p AND
+        CAST(dialogue->-1->>'at' AS timestamptz)<:at ORDER BY outcome, id LIMIT 4""",
+        concern=concern,p=person,at=at)
+
+
+def group_stats(c):
+    return rows(c,"""SELECT concern,stage,count(*) AS total, count(*) FILTER(WHERE outcome='won') AS won,
+            count(*) FILTER(WHERE outcome='lost') AS lost,count(*) FILTER(WHERE outcome='unknown') AS pending
+            FROM conversation_case GROUP BY concern,stage ORDER BY total DESC,concern""")
+
+
+def reconciliation(c):
+    return rows(c,"""WITH paid AS (
+       SELECT t.person,b.id::text AS registration,b.group_code,b.cohort FROM booking b JOIN thread t ON t.id=b.thread_id
+       JOIN payment p ON p.booking_id=b.id WHERE b.confirmed_at IS NOT NULL
+       GROUP BY t.person,b.id,b.group_code,b.cohort
+       HAVING sum(CASE WHEN p.refund_of IS NULL THEN p.cents ELSE -p.cents END)>0
+    ) SELECT coalesce(p.person,r.person) AS person,coalesce(p.registration,r.registration) AS registration,
+          coalesce(p.group_code,r.group_code) AS group_code,
+          CASE WHEN p.registration IS NULL THEN '在班无缴费记录'
+               WHEN r.registration IS NULL THEN '已缴费未入班' ELSE '已核对' END AS status
+          FROM paid p FULL JOIN (SELECT * FROM roster WHERE active) r
+             USING (registration,cohort,group_code,person)
+          ORDER BY person,registration""")
+
+
+def conversions(c,as_of):
+    return rows(c,"""WITH cohort AS (
+        SELECT t.person, t.channel,t.opened_at, b.id, b.confirmed_at,t.cohort
+        FROM thread t LEFT JOIN booking b ON b.thread_id=t.id
+        WHERE t.opened_at+interval '14 days'<=:cutoff
+    ), grouped AS (
+      SELECT x.person,x.cohort,x.channel,(x.opened_at AT TIME ZONE 'Asia/Shanghai')::date as started,
+        x.confirmed_at >= x.opened_at AND x.confirmed_at < x.opened_at+interval '14 days' AND
+        sum(CASE WHEN p.refund_of IS NULL THEN p.cents ELSE -p.cents END)>0 AS converted
+        FROM cohort x LEFT JOIN payment p ON p.booking_id=x.id AND p.verified_at>=x.opened_at
+            AND p.verified_at<x.opened_at+interval '14 days'
+        GROUP BY x.person,x.cohort,x.channel,x.opened_at,x.confirmed_at
+    ) SELECT channel,started,cohort,count(*) AS persons,count(*) FILTER (WHERE converted) AS paid
+      FROM grouped GROUP BY cohort,channel,started ORDER BY started""",cutoff=as_of)
+
+
+def material_feedback(c):
+    return rows(c,"""WITH sent AS (
+        SELECT DISTINCT o.thread_id,o.through, p->>'code' AS code, p->>'revision' AS rev,
+               o.facts->>'concern' AS concern,o.at FROM outbound o,
+               LATERAL jsonb_array_elements(o.attachments) p
+    ), status AS (
+        SELECT s.code,s.rev,s.concern,s.thread_id,
+          bool_or(EXISTS(SELECT 1 FROM outbound follow WHERE follow.thread_id=s.thread_id
+            AND follow.through>s.through AND follow.at<s.at+interval '7 days'
+            AND follow.facts->>'current_concern'=s.concern)) AS again
+        FROM sent s GROUP BY s.code,s.rev,s.concern,s.thread_id
+    ) SELECT code,rev,concern,count(*) AS received,count(*) FILTER (WHERE again) AS repeated
+       FROM status GROUP BY code,rev,concern ORDER BY received DESC""")
+
+
+def snapshot(c,cutoff):
+    stats=rows(c,"""WITH assigned AS (
+        SELECT p.id AS paper,unnest(p.roster) AS person FROM paper p WHERE p.created_at<=:cutoff
+    ), last AS (
+        SELECT DISTINCT ON (s.paper_id,s.person) s.paper_id,s.person,s.id,s.version,s.state
+        FROM submission s WHERE s.created_at<=:cutoff
+        ORDER BY s.paper_id,s.person,s.round DESC
+    ) SELECT a.person,a.paper::text AS paper,CASE
+        WHEN s.id IS NULL THEN '未交'
+        WHEN g.submission_id IS NULL THEN '待评'
+        WHEN EXISTS (SELECT 1 FROM practice p JOIN attempt i ON i.practice_id=p.id
+            WHERE p.submission_id=g.submission_id AND p.version=g.version
+            AND i.correct AND i.hint>0 AND i.created_at<=:cutoff) THEN '提示后订正'
+        WHEN EXISTS (SELECT 1 FROM practice p WHERE p.submission_id=g.submission_id AND p.version=g.version) THEN '答错'
+        ELSE '独立答对' END AS state, g.points,g.version
+        FROM assigned a LEFT JOIN last s ON s.paper_id=a.paper AND a.person=s.person
+        LEFT JOIN LATERAL (SELECT * FROM grade WHERE submission_id=s.id AND final AND issued_at<=:cutoff
+          ORDER BY version DESC LIMIT 1) g ON true
+        ORDER BY a.paper,a.person""",cutoff=cutoff)
+    data=dict(counts=dict(Counter(item["state"] for item in stats)),people=stats,assigned=len(stats))
+    d=fingerprint(data)
+    ident=row(c,"""INSERT INTO report(kind,cutoff,digest,data) VALUES ('learning',:t,:d,:x)
+               ON CONFLICT(kind,cutoff,digest) DO UPDATE SET digest=excluded.digest RETURNING id""",
+               t=cutoff,d=d,x=Jsonb(data))
+    return dict(id=str(ident["id"]),digest=d[:12],cutoff=cutoff,**data)
