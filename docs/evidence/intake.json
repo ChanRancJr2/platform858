@@ -1,0 +1,53 @@
+{
+  "simulated_clock": true,
+  "cron": "0 * * * *",
+  "timezone": "Asia/Shanghai",
+  "runs": [
+    {
+      "scheduled": "2026-12-24T00:00:00+08:00",
+      "flow_run": "805e9309-193f-490a-bc32-e0e78200ddd4",
+      "state": "Completed",
+      "summary": {
+        "input": 27,
+        "denied": 1,
+        "duplicates": 2,
+        "messages": 24,
+        "cases": 8,
+        "outcomes": {
+          "unknown": 2,
+          "lost": 3,
+          "won": 3
+        },
+        "batch": "2c0a9cb68cc6",
+        "reused": true
+      },
+      "persisted": {
+        "batches": 1,
+        "cases": 8
+      }
+    },
+    {
+      "scheduled": "2026-12-24T01:00:00+08:00",
+      "flow_run": "f053f0c7-3bab-4227-9c18-4e141a9b6cc5",
+      "state": "Completed",
+      "summary": {
+        "input": 27,
+        "denied": 1,
+        "duplicates": 2,
+        "messages": 24,
+        "cases": 8,
+        "outcomes": {
+          "unknown": 2,
+          "lost": 3,
+          "won": 3
+        },
+        "batch": "2c0a9cb68cc6",
+        "reused": true
+      },
+      "persisted": {
+        "batches": 1,
+        "cases": 8
+      }
+    }
+  ]
+}

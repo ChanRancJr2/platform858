@@ -1,0 +1,344 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "type": "first-error constrained A-D classification",
+  "seed": 858,
+  "torch": "2.6.0+cu124",
+  "device": "cuda",
+  "config": {
+    "r": 8,
+    "lora_alpha": 16,
+    "lora_dropout": 0.05,
+    "target_modules": [
+      "q_proj",
+      "v_proj"
+    ],
+    "bias": "none"
+  },
+  "batch_size": 4,
+  "learning_rate": 0.0002,
+  "labels": {
+    "A": "范围定位",
+    "B": "时移方向",
+    "C": "采样条件",
+    "D": "代数运算"
+  },
+  "count": {
+    "train": 64,
+    "valid": 8,
+    "test": 8
+  },
+  "epochs": [
+    {
+      "epoch": 1,
+      "losses": [
+        1.272828,
+        1.694103,
+        1.175495,
+        0.990648,
+        1.284409,
+        1.307927,
+        1.768633,
+        1.634584,
+        1.459126,
+        1.202163,
+        1.435396,
+        1.711962,
+        1.25435,
+        1.487436,
+        1.510176,
+        1.348989
+      ],
+      "valid_macro_f1": 0.375
+    },
+    {
+      "epoch": 2,
+      "losses": [
+        1.080329,
+        1.191927,
+        1.06424,
+        0.794776,
+        0.84881,
+        1.049728,
+        0.731956,
+        0.696463,
+        1.230613,
+        0.612673,
+        0.735426,
+        0.557412,
+        0.47041,
+        0.540827,
+        0.408714,
+        0.453788
+      ],
+      "valid_macro_f1": 0.375
+    },
+    {
+      "epoch": 3,
+      "losses": [
+        0.26372,
+        0.357826,
+        0.228811,
+        0.0743,
+        0.065275,
+        0.064011,
+        0.024524,
+        0.004995,
+        1.040915,
+        0.000668,
+        2.628248,
+        1.486145,
+        5.639168,
+        3.6e-05,
+        2.812796,
+        2.637334
+      ],
+      "valid_macro_f1": 0.375
+    }
+  ],
+  "seconds": 17.85,
+  "trainable": 540672,
+  "data_sha256": "7caa5b586a4689250a4f7159ebbdcc36aeb1074cc73edf911832bb6846386bc7",
+  "adapter_sha256": "10e71550cf05a89ccd3539ac1b7eca47440c684c060c11cafd63f9e0d746d82e",
+  "families": {
+    "train": [
+      "advance",
+      "conv-intersection",
+      "conv-right",
+      "delay",
+      "height",
+      "impulse",
+      "overlap",
+      "radian",
+      "rect-left",
+      "sampling-rate",
+      "shift-support",
+      "step",
+      "subtract",
+      "sum",
+      "undersample",
+      "units"
+    ],
+    "valid": [
+      "conv-plateau",
+      "delay-sequence",
+      "edge",
+      "primitive"
+    ],
+    "test": [
+      "conv-disjoint",
+      "fraction",
+      "peak",
+      "period"
+    ]
+  },
+  "tested": [
+    "conv-disjoint-4",
+    "conv-disjoint-6",
+    "peak-4",
+    "peak-6",
+    "period-4",
+    "period-6",
+    "fraction-4",
+    "fraction-6"
+  ],
+  "gold": [
+    "A",
+    "A",
+    "B",
+    "B",
+    "C",
+    "C",
+    "D",
+    "D"
+  ],
+  "retrieved": [
+    [
+      "conv-intersection-3",
+      "conv-intersection-5"
+    ],
+    [
+      "conv-intersection-5",
+      "conv-intersection-7"
+    ],
+    [
+      "sum-5",
+      "sum-2"
+    ],
+    [
+      "sum-5",
+      "delay-5"
+    ],
+    [
+      "units-3",
+      "units-5"
+    ],
+    [
+      "units-5",
+      "units-7"
+    ],
+    [
+      "sum-5",
+      "subtract-5"
+    ],
+    [
+      "sum-7",
+      "sum-5"
+    ]
+  ],
+  "prompt": {
+    "macro_f1": 0.3333,
+    "class_f1": {
+      "A": 0.66667,
+      "B": 0.0,
+      "C": 0.66667,
+      "D": 0.0
+    },
+    "confusion": {
+      "A": {
+        "A": 2,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      },
+      "B": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "C": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "D": {
+        "A": 2,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      }
+    },
+    "errors": [
+      "peak-4",
+      "peak-6",
+      "fraction-4",
+      "fraction-6"
+    ],
+    "predictions": [
+      "A",
+      "A",
+      "C",
+      "C",
+      "C",
+      "C",
+      "A",
+      "A"
+    ]
+  },
+  "rag": {
+    "macro_f1": 0.25,
+    "class_f1": {
+      "A": 0.0,
+      "B": 0.0,
+      "C": 0.0,
+      "D": 1.0
+    },
+    "confusion": {
+      "A": {
+        "A": 0,
+        "B": 2,
+        "C": 0,
+        "D": 0
+      },
+      "B": {
+        "A": 2,
+        "B": 0,
+        "C": 0,
+        "D": 0
+      },
+      "C": {
+        "A": 0,
+        "B": 2,
+        "C": 0,
+        "D": 0
+      },
+      "D": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "D": 2
+      }
+    },
+    "errors": [
+      "conv-disjoint-4",
+      "conv-disjoint-6",
+      "peak-4",
+      "peak-6",
+      "period-4",
+      "period-6"
+    ],
+    "predictions": [
+      "B",
+      "B",
+      "A",
+      "A",
+      "B",
+      "B",
+      "D",
+      "D"
+    ]
+  },
+  "lora": {
+    "macro_f1": 0.375,
+    "class_f1": {
+      "A": 0.0,
+      "B": 0.0,
+      "C": 0.5,
+      "D": 1.0
+    },
+    "confusion": {
+      "A": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "B": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "C": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "D": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "D": 2
+      }
+    },
+    "errors": [
+      "conv-disjoint-4",
+      "conv-disjoint-6",
+      "peak-4",
+      "peak-6"
+    ],
+    "predictions": [
+      "C",
+      "C",
+      "C",
+      "C",
+      "C",
+      "C",
+      "D",
+      "D"
+    ]
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "evidence": [
+    {
+      "key": "home",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "工作台总览",
+      "buttons": 22
+    },
+    {
+      "key": "home",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "工作台总览",
+      "buttons": 22
+    },
+    {
+      "key": "home",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "工作台总览",
+      "buttons": 22
+    },
+    {
+      "key": "home",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "工作台总览",
+      "buttons": 22
+    },
+    {
+      "key": "home",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "工作台总览",
+      "buttons": 22
+    },
+    {
+      "key": "content",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "多渠道内容运营",
+      "buttons": 25
+    },
+    {
+      "key": "content",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "多渠道内容运营",
+      "buttons": 25
+    },
+    {
+      "key": "content",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "多渠道内容运营",
+      "buttons": 25
+    },
+    {
+      "key": "content",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "多渠道内容运营",
+      "buttons": 25
+    },
+    {
+      "key": "content",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "多渠道内容运营",
+      "buttons": 25
+    },
+    {
+      "key": "admissions",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "微信 AI 招生顾问",
+      "buttons": 29
+    },
+    {
+      "key": "admissions",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "微信 AI 招生顾问",
+      "buttons": 29
+    },
+    {
+      "key": "admissions",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "微信 AI 招生顾问",
+      "buttons": 29
+    },
+    {
+      "key": "admissions",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "微信 AI 招生顾问",
+      "buttons": 29
+    },
+    {
+      "key": "admissions",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "微信 AI 招生顾问",
+      "buttons": 29
+    },
+    {
+      "key": "data",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "招生与教学数据中心",
+      "buttons": 17
+    },
+    {
+      "key": "data",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "招生与教学数据中心",
+      "buttons": 17
+    },
+    {
+      "key": "data",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "招生与教学数据中心",
+      "buttons": 17
+    },
+    {
+      "key": "data",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "招生与教学数据中心",
+      "buttons": 17
+    },
+    {
+      "key": "data",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "招生与教学数据中心",
+      "buttons": 17
+    },
+    {
+      "key": "platform",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "大模型服务平台",
+      "buttons": 11
+    },
+    {
+      "key": "platform",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "大模型服务平台",
+      "buttons": 11
+    },
+    {
+      "key": "platform",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "大模型服务平台",
+      "buttons": 11
+    },
+    {
+      "key": "platform",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "大模型服务平台",
+      "buttons": 11
+    },
+    {
+      "key": "platform",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "大模型服务平台",
+      "buttons": 11
+    },
+    {
+      "key": "assessment",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "智能组卷与分步评阅",
+      "buttons": 18
+    },
+    {
+      "key": "assessment",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "智能组卷与分步评阅",
+      "buttons": 18
+    },
+    {
+      "key": "assessment",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "智能组卷与分步评阅",
+      "buttons": 18
+    },
+    {
+      "key": "assessment",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "智能组卷与分步评阅",
+      "buttons": 18
+    },
+    {
+      "key": "assessment",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "智能组卷与分步评阅",
+      "buttons": 18
+    },
+    {
+      "key": "tutor",
+      "width": 1440,
+      "viewport": 1440,
+      "missing": [],
+      "heading": "858 AI 私教",
+      "buttons": 15
+    },
+    {
+      "key": "tutor",
+      "width": 1024,
+      "viewport": 1024,
+      "missing": [],
+      "heading": "858 AI 私教",
+      "buttons": 15
+    },
+    {
+      "key": "tutor",
+      "width": 768,
+      "viewport": 768,
+      "missing": [],
+      "heading": "858 AI 私教",
+      "buttons": 15
+    },
+    {
+      "key": "tutor",
+      "width": 390,
+      "viewport": 390,
+      "missing": [],
+      "heading": "858 AI 私教",
+      "buttons": 15
+    },
+    {
+      "key": "tutor",
+      "width": 320,
+      "viewport": 320,
+      "missing": [],
+      "heading": "858 AI 私教",
+      "buttons": 15
+    }
+  ],
+  "failures": []
+}

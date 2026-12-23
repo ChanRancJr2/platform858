@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "cloud_calls": 0,
+  "origin": "verified Qwen receipt",
+  "receipt": "57e77f1e-ab69-4e35-82bd-91f669695607",
+  "first_solver": "INFEASIBLE",
+  "assigned_before_approval": false,
+  "verified_criteria": 2,
+  "source": "讲义第 9 页",
+  "approved": "9f3ad1dd759b47704257424a80e1d1d21260902b4388831a2f2e5494213d6be9",
+  "paper": "3a8624a6-fefd-4734-b820-e36cb0901708",
+  "second_solver": "OPTIMAL",
+  "count": 7,
+  "points": 35,
+  "minutes": 49,
+  "selected": [
+    "shift-proof-1-v0",
+    "shift-proof-2-v0",
+    "shift-proof-3-v0",
+    "shift-proof-4-v0",
+    "shift-proof-5-v0",
+    "shift-proof-6-v0",
+    "variant-shift-1"
+  ],
+  "errors": []
+}

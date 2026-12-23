@@ -1,0 +1,331 @@
+{
+  "variant": {
+    "prompt": "信号 x(t) 的非零区间为 [3,8] 秒。考虑新信号 y(t) = x(t-7)，求 y(t) 非零区间的左端点。注意：时移变换中，x(t-7) 表示原信号向右平移 7 秒。",
+    "answer": {
+      "expr": "3 + 7",
+      "step": "原信号 x(t) 在 [3,8] 秒内非零。对于 y(t) = x(t-7)，表示将 x(t) 向右平移 7 秒。因此，y(t) 的非零区间为 [3+7, 8+7] = [10,15] 秒。故 y(t) 非零区间的左端点为 10 秒。常见错误是混淆左右方向，误用减法或反向平移，应特别注意 x(t-7) 是右移，而非左移。",
+      "value": "10",
+      "unit": "s"
+    },
+    "attributes": {
+      "group": "synthetic",
+      "cohort": 2027,
+      "variant": 0,
+      "figure": "shift",
+      "choices": [],
+      "location": "讲义第 9 页",
+      "video": "00:00:02–00:00:19",
+      "engine": "Qwen",
+      "call": "57e77f1e-ab69-4e35-82bd-91f669695607",
+      "criteria": [
+        "正确列出时移后区间左端点的计算式：原左端点 + 时移量",
+        "结果正确且单位为秒（s）"
+      ],
+      "verified": true
+    }
+  },
+  "paper": [
+    "conv-proof-3-v0",
+    "sample-number-3-v1",
+    "shift-choice-3-v0"
+  ],
+  "first_grade": [
+    {
+      "call": "4462039b-6208-4994-adb2-51a2cc684930",
+      "flags": [],
+      "steps": [
+        {
+          "end": 3,
+          "basis": "列式未通过等价校验",
+          "cause": "首错",
+          "error": "范围定位",
+          "label": "列式与方法",
+          "quote": "2+1",
+          "score": 0,
+          "start": 0,
+          "advice": "先写 [0,a] 与 [t-b,t] 的交集，再用上界减下界。",
+          "maximum": 3,
+          "suggested": {
+            "end": 3,
+            "basis": "未按要求列出卷积重叠区间的计算式，错误使用加法。",
+            "error": "范围定位",
+            "quote": "2+1",
+            "score": 0,
+            "start": 0,
+            "advice": "应先写出两个矩形支撑区间 [0,5] 和 [6-7,6] = [-1,6] 的交集，再求 min(5,6) - max(0,-1)。"
+          }
+        },
+        {
+          "end": 7,
+          "basis": "数值、容差或单位不符",
+          "cause": "连带待核",
+          "error": "代数运算",
+          "label": "结果与单位",
+          "quote": "3 s",
+          "score": 0,
+          "start": 4,
+          "advice": "复核关键一步的数值、数量级与单位。",
+          "maximum": 2,
+          "suggested": {
+            "end": 7,
+            "basis": "结果错误，单位虽正确但数值不匹配实际计算。",
+            "error": "代数运算",
+            "quote": "3 s",
+            "score": 0,
+            "start": 4,
+            "advice": "正确计算应为 min(5,6) - max(0,6-7) = 5 - 0 = 5 s，而非 3 s。"
+          }
+        }
+      ],
+      "total": 5,
+      "points": 0,
+      "question": "conv-proof-3-v0"
+    },
+    {
+      "call": "caad58a4-5f77-4668-90f2-3fe3d062f49a",
+      "flags": [],
+      "steps": [
+        {
+          "end": 6,
+          "basis": "作答与参考等价",
+          "cause": "",
+          "error": "",
+          "label": "结果与单位",
+          "quote": "16 kHz",
+          "score": 3,
+          "start": 0,
+          "advice": "",
+          "maximum": 3,
+          "suggested": {
+            "end": 6,
+            "basis": "结果正确，单位正确，符合奈奎斯特速率定义。",
+            "error": "",
+            "quote": "16 kHz",
+            "score": 3,
+            "start": 0,
+            "advice": ""
+          }
+        }
+      ],
+      "total": 3,
+      "points": 3,
+      "question": "sample-number-3-v1"
+    },
+    {
+      "call": "b4b0b3f0-78c3-4407-a8b8-d202de0f735c",
+      "flags": [],
+      "steps": [
+        {
+          "end": 1,
+          "basis": "作答与参考等价",
+          "cause": "",
+          "error": "",
+          "label": "选项",
+          "quote": "C",
+          "score": 2,
+          "start": 0,
+          "advice": "",
+          "maximum": 2,
+          "suggested": {
+            "end": 1,
+            "basis": "正确应用时移变换，左端点为5+7=12 s。",
+            "error": "",
+            "quote": "C",
+            "score": 2,
+            "start": 0,
+            "advice": ""
+          }
+        }
+      ],
+      "total": 2,
+      "points": 2,
+      "question": "shift-choice-3-v0"
+    }
+  ],
+  "diagnosis": {
+    "call": "082fd636-07c6-47c5-8182-311bd7e5c0ed",
+    "refs": [
+      {
+        "id": "31f50e95-31aa-597e-900e-9f865d4635f4",
+        "code": "conv-note",
+        "kind": "note",
+        "title": "卷积先找重叠区间",
+        "location": "讲义第 18 页",
+        "revision": 1
+      },
+      {
+        "id": "9c76e4f1-27fe-5710-a330-a8527b75e6b1",
+        "code": "conv-clip",
+        "kind": "video",
+        "title": "试听 · 卷积先找重叠区间",
+        "location": "00:00:03–00:00:21",
+        "revision": 1
+      }
+    ],
+    "root": "范围定位",
+    "step": 0,
+    "first": "列式与方法",
+    "graph": [
+      {
+        "code": "conv-clip",
+        "path": [
+          "family:conv-proof-3",
+          "43e32f51-06bf-560e-9c94-75d39cbf57e4"
+        ],
+        "location": "00:00:03–00:00:21"
+      },
+      {
+        "code": "conv-clip",
+        "path": [
+          "family:conv-proof-3",
+          "730db3c5-3a03-58ed-8752-b67345f97106"
+        ],
+        "location": "00:00:03–00:00:21"
+      }
+    ],
+    "quote": "2+1",
+    "topic": "conv",
+    "trace": [
+      "授权过滤",
+      "父子分块",
+      "BM25",
+      "BGE + pgvector",
+      "RRF",
+      "交叉编码器",
+      "关联资料核验"
+    ],
+    "video": "00:00:03–00:00:21",
+    "advice": "先写 [0,a] 与 [t-b,t] 的交集，再用上界减下界。",
+    "family": "conv-proof-3",
+    "adopted": true,
+    "location": "讲义第 18 页",
+    "original": "2+1；3 s",
+    "revision": "method-v2",
+    "propagated": [
+      "结果与单位"
+    ],
+    "explanation": "若错误地进行“范围定位”，例如仅凭直观猜测或忽略翻转后的区间变化，可能误判交集起点或终点，导致交集区间计算错误。这种偏差会直接传递到重叠长度的求解过程，使最终结果失去准确性。"
+  },
+  "path": [
+    "conv-proof-3",
+    "conv-proof-4",
+    "conv-proof-2"
+  ],
+  "attempts": [
+    {
+      "seq": 1,
+      "phase": "followup",
+      "question_id": "conv-proof-4-v0",
+      "draft": "0-0",
+      "hint": 0,
+      "message": "草稿已保存，下次从这里继续。",
+      "correct": null,
+      "independent": false,
+      "created_at": "2026-12-23 10:07:26.377544+00:00"
+    },
+    {
+      "seq": 2,
+      "phase": "followup",
+      "question_id": "conv-proof-4-v0",
+      "draft": "0-0",
+      "hint": 1,
+      "message": "先在纸上标出第一个矩形的左右端点，再写翻转、平移后第二个矩形的范围。",
+      "correct": null,
+      "independent": false,
+      "created_at": "2026-12-23 10:07:26.402456+00:00"
+    },
+    {
+      "seq": 3,
+      "phase": "followup",
+      "question_id": "conv-proof-4-v0",
+      "draft": "0-0；0 s",
+      "hint": 1,
+      "message": "请再核一下列式与方法，可以修改草稿或查看下一层提示。",
+      "correct": false,
+      "independent": false,
+      "created_at": "2026-12-23 10:07:26.416630+00:00"
+    },
+    {
+      "seq": 4,
+      "phase": "followup",
+      "question_id": "conv-proof-4-v0",
+      "draft": "0-0；0 s",
+      "hint": 2,
+      "message": "画出两段区间。左端点取两者较大值，右端点取两者较小值。相减后先检查符号。",
+      "correct": null,
+      "independent": false,
+      "created_at": "2026-12-23 10:07:26.430816+00:00"
+    },
+    {
+      "seq": 5,
+      "phase": "followup",
+      "question_id": "conv-proof-4-v0",
+      "draft": "6-0；6 s",
+      "hint": 2,
+      "message": "提示后订正。组卷系统已换母题，下一题独立作答。",
+      "correct": true,
+      "independent": false,
+      "created_at": "2026-12-23 10:07:26.449830+00:00"
+    },
+    {
+      "seq": 6,
+      "phase": "retest",
+      "question_id": "conv-proof-2-v0",
+      "draft": "4-0；4 s",
+      "hint": 0,
+      "message": "未见题首答正确，完成独立复测。",
+      "correct": true,
+      "independent": true,
+      "created_at": "2026-12-23 10:07:26.470887+00:00"
+    }
+  ],
+  "appeal": [
+    {
+      "version": 1,
+      "points": 7,
+      "reason": "非常规推导或定义域需复核、初评与程序复核不一致、正式考试待教师签分",
+      "final": false,
+      "signed_by": null
+    },
+    {
+      "version": 2,
+      "points": 7,
+      "reason": "模拟教师首次签分",
+      "final": true,
+      "signed_by": "teacher"
+    },
+    {
+      "version": 3,
+      "points": 10,
+      "reason": "核实区间写法等价，补回方法分",
+      "final": true,
+      "signed_by": "teacher"
+    }
+  ],
+  "snapshot": [
+    {
+      "person": "S01",
+      "state": "提示后订正",
+      "points": 5,
+      "version": 2
+    },
+    {
+      "person": "S02",
+      "state": "独立答对",
+      "points": 10,
+      "version": 3
+    },
+    {
+      "person": "S03",
+      "state": "未交",
+      "points": null,
+      "version": null
+    },
+    {
+      "person": "S04",
+      "state": "未交",
+      "points": null,
+      "version": null
+    }
+  ]
+}

@@ -5,13 +5,22 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "test": "node --test tests/status.test.mjs"
+    "test": "node tests/screens.mjs",
+    "test:journey": "node tests/journey.mjs",
+    "test:entrances": "node tests/entrances.mjs",
+    "test:handout": "node tests/imported.mjs",
+    "test:supplement": "node tests/supplement.mjs",
+    "test:feedback": "node tests/feedback.mjs",
+    "replay": "node tests/replay.mjs --check"
   },
   "dependencies": {
+    "katex": "^0.19.1",
+    "lucide-react": "^1.96.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@types/katex": "^0.16.8",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "playwright": "1.65.0",

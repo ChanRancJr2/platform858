@@ -1,0 +1,81 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "adapter_sha256": "10e71550cf05a89ccd3539ac1b7eca47440c684c060c11cafd63f9e0d746d82e",
+  "sample_sha256": "7caa5b586a4689250a4f7159ebbdcc36aeb1074cc73edf911832bb6846386bc7",
+  "duration_s": 5.14,
+  "device": "cuda",
+  "fresh_process": true,
+  "tested": [
+    "conv-disjoint-4",
+    "conv-disjoint-6",
+    "peak-4",
+    "peak-6",
+    "period-4",
+    "period-6",
+    "fraction-4",
+    "fraction-6"
+  ],
+  "gold": [
+    "A",
+    "A",
+    "B",
+    "B",
+    "C",
+    "C",
+    "D",
+    "D"
+  ],
+  "scores": {
+    "macro_f1": 0.375,
+    "class_f1": {
+      "A": 0.0,
+      "B": 0.0,
+      "C": 0.5,
+      "D": 1.0
+    },
+    "confusion": {
+      "A": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "B": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "C": {
+        "A": 0,
+        "B": 0,
+        "C": 2,
+        "D": 0
+      },
+      "D": {
+        "A": 0,
+        "B": 0,
+        "C": 0,
+        "D": 2
+      }
+    },
+    "errors": [
+      "conv-disjoint-4",
+      "conv-disjoint-6",
+      "peak-4",
+      "peak-6"
+    ],
+    "predictions": [
+      "C",
+      "C",
+      "C",
+      "C",
+      "C",
+      "C",
+      "D",
+      "D"
+    ]
+  },
+  "agrees_with_training": true
+}

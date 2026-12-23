@@ -1,0 +1,218 @@
+{
+  "version": "2.95.11",
+  "samples": [
+    {
+      "trace": "1e19af54-6d55-49da-9dc6-023a6d7a56e8",
+      "kind": "diagnosis",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "查找讲义与录播，安排复练",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 1
+    },
+    {
+      "trace": "6e587d64-6f71-4103-8566-4f56a5c93b95",
+      "kind": "edit",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "小红书 · 版本 2",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "044d5a26-f921-4e6d-92ad-bb45c87f2e26",
+      "kind": "index",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "生成向量并更新检索索引",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "969110b5-e5c9-4b3a-b08f-f7f391198230",
+      "kind": "ingest",
+      "stages": 6,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "运行 Prefect 导入任务",
+        "按备考阶段聚合相似咨询",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "5e035a8c-e578-4218-b98c-528ab044a9b4",
+      "kind": "production",
+      "stages": 24,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "选题与制作简报",
+        "通过 MCP 检索讲义与录播",
+        "MCP/search_handouts",
+        "取材",
+        "Supervisor 并行分派",
+        "制作.bili",
+        "制作.douyin",
+        "制作.red",
+        "制作.wechat",
+        "制作.zhihu",
+        "核查出处与稿件结构",
+        "正在渲染 · 哔哩哔哩",
+        "哔哩哔哩 · 版本 1",
+        "正在渲染 · 抖音",
+        "抖音 · 版本 1",
+        "正在渲染 · 小红书",
+        "小红书 · 版本 1",
+        "正在渲染 · 微信公众号",
+        "微信公众号 · 版本 1",
+        "正在渲染 · 知乎",
+        "知乎 · 版本 1",
+        "完成"
+      ],
+      "tool_calls": 1,
+      "generations": 5
+    },
+    {
+      "trace": "84f7ab65-6ad0-479f-a652-8d14e99d8363",
+      "kind": "recognize",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "RapidOCR 提取图文",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 0
+    },
+    {
+      "trace": "b75b44cb-7f97-4ab1-95dc-cb30a52fb6e1",
+      "kind": "reply",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "合并消息并检索当前资料",
+        "MCP/lookup_price",
+        "完成"
+      ],
+      "tool_calls": 1,
+      "generations": 1
+    },
+    {
+      "trace": "7a50811d-f4df-4524-8883-843b64c1316b",
+      "kind": "review",
+      "stages": 5,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "本机 Qwen 逐点评阅与程序核算",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 4
+    },
+    {
+      "trace": "904a1558-b399-4bd6-8a2b-d7a139d5eb63",
+      "kind": "search",
+      "stages": 6,
+      "spans": [
+        "受理",
+        "领取",
+        "校验输入",
+        "检索当前资料",
+        "本地模型组织答案",
+        "完成"
+      ],
+      "tool_calls": 0,
+      "generations": 1
+    }
+  ],
+  "models": [
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "diagnosis",
+      "usage": {
+        "unit": "TOKENS",
+        "input": 302,
+        "output": 1,
+        "total": 303
+      }
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "assess-shift-choice-3-v0-0",
+      "usage": {
+        "unit": "TOKENS",
+        "input": 266,
+        "output": 1,
+        "total": 267
+      }
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "assess-sample-proof-3-v1-1",
+      "usage": {
+        "unit": "TOKENS",
+        "input": 244,
+        "output": 1,
+        "total": 245
+      }
+    }
+  ],
+  "usage": [
+    {
+      "module": "admissions",
+      "calls": 53,
+      "tokens": 16034,
+      "micro_yuan": "4302"
+    },
+    {
+      "module": "assessment",
+      "calls": 32,
+      "tokens": 11363,
+      "micro_yuan": "3809"
+    },
+    {
+      "module": "content",
+      "calls": 39,
+      "tokens": 12044,
+      "micro_yuan": "8616"
+    },
+    {
+      "module": "platform",
+      "calls": 71,
+      "tokens": 8241,
+      "micro_yuan": "1376"
+    },
+    {
+      "module": "tutor",
+      "calls": 6,
+      "tokens": 2356,
+      "micro_yuan": "735"
+    }
+  ]
+}

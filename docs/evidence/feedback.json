@@ -1,0 +1,27 @@
+{
+  "synthetic": true,
+  "code": "weekly",
+  "version": "1",
+  "concern": "时间安排",
+  "received": 10,
+  "repeated": 1,
+  "ratio": 0.1,
+  "percentage": "10.0%",
+  "first": 1,
+  "sent": "2026-12-23T13:55:31.756832+00:00",
+  "receipt": "WX-SIM-1bd97f7d9df5ee",
+  "followup": {
+    "seq": 2,
+    "at": "2026-12-24T13:55:32.756832+00:00",
+    "excerpt": "周末能看回放吗？"
+  },
+  "thread": "85664e13-3f6a-4527-8520-13cdea21885b",
+  "returned": true,
+  "tools": {
+    "total": 28,
+    "completed": 28,
+    "failed": 0,
+    "pending": 0
+  },
+  "errors": []
+}

@@ -1,0 +1,1185 @@
+{
+  "version": "858.small.1",
+  "scope": "小样本功能验证，含模拟业务和人工动作。不能推断生产效果。",
+  "metrics": {
+    "M01": {
+      "title": "每千浏览有效咨询",
+      "n": 8,
+      "method": "同渠道同主题。发布后首 7 天内明确意向的考生按人去重，除以同期浏览数再乘 1,000。来源未知单列。",
+      "source": "模拟浏览和咨询",
+      "summary": "经验选题 7.5（6/800），聚类选题 12.5（10/800）",
+      "notes": [
+        "经验选题另有 4 位来源未知",
+        "聚类选题另有 4 位来源未知"
+      ],
+      "values": {
+        "experience": {
+          "numerator": 6,
+          "denominator": 800,
+          "value": 7.5,
+          "unknown": 4,
+          "exclusions": {
+            "duplicate_person": 4,
+            "outside_7d": 4,
+            "insufficient_intent": 4,
+            "unknown_source": 4
+          },
+          "contacts": [
+            [
+              "experience-0-0",
+              "included"
+            ],
+            [
+              "experience-0-reply",
+              "duplicate_person"
+            ],
+            [
+              "experience-0-day7",
+              "outside_7d"
+            ],
+            [
+              "experience-0-noise",
+              "insufficient_intent"
+            ],
+            [
+              "experience-0-unknown",
+              "unknown_source"
+            ],
+            [
+              "experience-1-0",
+              "included"
+            ],
+            [
+              "experience-1-1",
+              "included"
+            ],
+            [
+              "experience-1-reply",
+              "duplicate_person"
+            ],
+            [
+              "experience-1-day7",
+              "outside_7d"
+            ],
+            [
+              "experience-1-noise",
+              "insufficient_intent"
+            ],
+            [
+              "experience-1-unknown",
+              "unknown_source"
+            ],
+            [
+              "experience-2-0",
+              "included"
+            ],
+            [
+              "experience-2-1",
+              "included"
+            ],
+            [
+              "experience-2-reply",
+              "duplicate_person"
+            ],
+            [
+              "experience-2-day7",
+              "outside_7d"
+            ],
+            [
+              "experience-2-noise",
+              "insufficient_intent"
+            ],
+            [
+              "experience-2-unknown",
+              "unknown_source"
+            ],
+            [
+              "experience-3-0",
+              "included"
+            ],
+            [
+              "experience-3-reply",
+              "duplicate_person"
+            ],
+            [
+              "experience-3-day7",
+              "outside_7d"
+            ],
+            [
+              "experience-3-noise",
+              "insufficient_intent"
+            ],
+            [
+              "experience-3-unknown",
+              "unknown_source"
+            ]
+          ],
+          "channels": {
+            "wechat": {
+              "numerator": 3,
+              "denominator": 428,
+              "value": 7.009346,
+              "unknown": 2,
+              "exclusions": {
+                "duplicate_person": 2,
+                "outside_7d": 2,
+                "insufficient_intent": 2,
+                "unknown_source": 2
+              },
+              "contacts": [
+                [
+                  "experience-0-0",
+                  "included"
+                ],
+                [
+                  "experience-0-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "experience-0-day7",
+                  "outside_7d"
+                ],
+                [
+                  "experience-0-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "experience-0-unknown",
+                  "unknown_source"
+                ],
+                [
+                  "experience-2-0",
+                  "included"
+                ],
+                [
+                  "experience-2-1",
+                  "included"
+                ],
+                [
+                  "experience-2-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "experience-2-day7",
+                  "outside_7d"
+                ],
+                [
+                  "experience-2-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "experience-2-unknown",
+                  "unknown_source"
+                ]
+              ]
+            },
+            "red": {
+              "numerator": 3,
+              "denominator": 372,
+              "value": 8.064516,
+              "unknown": 2,
+              "exclusions": {
+                "duplicate_person": 2,
+                "outside_7d": 2,
+                "insufficient_intent": 2,
+                "unknown_source": 2
+              },
+              "contacts": [
+                [
+                  "experience-1-0",
+                  "included"
+                ],
+                [
+                  "experience-1-1",
+                  "included"
+                ],
+                [
+                  "experience-1-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "experience-1-day7",
+                  "outside_7d"
+                ],
+                [
+                  "experience-1-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "experience-1-unknown",
+                  "unknown_source"
+                ],
+                [
+                  "experience-3-0",
+                  "included"
+                ],
+                [
+                  "experience-3-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "experience-3-day7",
+                  "outside_7d"
+                ],
+                [
+                  "experience-3-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "experience-3-unknown",
+                  "unknown_source"
+                ]
+              ]
+            }
+          }
+        },
+        "cluster": {
+          "numerator": 10,
+          "denominator": 800,
+          "value": 12.5,
+          "unknown": 4,
+          "exclusions": {
+            "duplicate_person": 4,
+            "outside_7d": 4,
+            "insufficient_intent": 4,
+            "unknown_source": 4
+          },
+          "contacts": [
+            [
+              "cluster-0-0",
+              "included"
+            ],
+            [
+              "cluster-0-1",
+              "included"
+            ],
+            [
+              "cluster-0-2",
+              "included"
+            ],
+            [
+              "cluster-0-reply",
+              "duplicate_person"
+            ],
+            [
+              "cluster-0-day7",
+              "outside_7d"
+            ],
+            [
+              "cluster-0-noise",
+              "insufficient_intent"
+            ],
+            [
+              "cluster-0-unknown",
+              "unknown_source"
+            ],
+            [
+              "cluster-1-0",
+              "included"
+            ],
+            [
+              "cluster-1-1",
+              "included"
+            ],
+            [
+              "cluster-1-reply",
+              "duplicate_person"
+            ],
+            [
+              "cluster-1-day7",
+              "outside_7d"
+            ],
+            [
+              "cluster-1-noise",
+              "insufficient_intent"
+            ],
+            [
+              "cluster-1-unknown",
+              "unknown_source"
+            ],
+            [
+              "cluster-2-0",
+              "included"
+            ],
+            [
+              "cluster-2-1",
+              "included"
+            ],
+            [
+              "cluster-2-2",
+              "included"
+            ],
+            [
+              "cluster-2-reply",
+              "duplicate_person"
+            ],
+            [
+              "cluster-2-day7",
+              "outside_7d"
+            ],
+            [
+              "cluster-2-noise",
+              "insufficient_intent"
+            ],
+            [
+              "cluster-2-unknown",
+              "unknown_source"
+            ],
+            [
+              "cluster-3-0",
+              "included"
+            ],
+            [
+              "cluster-3-1",
+              "included"
+            ],
+            [
+              "cluster-3-reply",
+              "duplicate_person"
+            ],
+            [
+              "cluster-3-day7",
+              "outside_7d"
+            ],
+            [
+              "cluster-3-noise",
+              "insufficient_intent"
+            ],
+            [
+              "cluster-3-unknown",
+              "unknown_source"
+            ]
+          ],
+          "channels": {
+            "wechat": {
+              "numerator": 6,
+              "denominator": 428,
+              "value": 14.018692,
+              "unknown": 2,
+              "exclusions": {
+                "duplicate_person": 2,
+                "outside_7d": 2,
+                "insufficient_intent": 2,
+                "unknown_source": 2
+              },
+              "contacts": [
+                [
+                  "cluster-0-0",
+                  "included"
+                ],
+                [
+                  "cluster-0-1",
+                  "included"
+                ],
+                [
+                  "cluster-0-2",
+                  "included"
+                ],
+                [
+                  "cluster-0-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "cluster-0-day7",
+                  "outside_7d"
+                ],
+                [
+                  "cluster-0-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "cluster-0-unknown",
+                  "unknown_source"
+                ],
+                [
+                  "cluster-2-0",
+                  "included"
+                ],
+                [
+                  "cluster-2-1",
+                  "included"
+                ],
+                [
+                  "cluster-2-2",
+                  "included"
+                ],
+                [
+                  "cluster-2-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "cluster-2-day7",
+                  "outside_7d"
+                ],
+                [
+                  "cluster-2-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "cluster-2-unknown",
+                  "unknown_source"
+                ]
+              ]
+            },
+            "red": {
+              "numerator": 4,
+              "denominator": 372,
+              "value": 10.752688,
+              "unknown": 2,
+              "exclusions": {
+                "duplicate_person": 2,
+                "outside_7d": 2,
+                "insufficient_intent": 2,
+                "unknown_source": 2
+              },
+              "contacts": [
+                [
+                  "cluster-1-0",
+                  "included"
+                ],
+                [
+                  "cluster-1-1",
+                  "included"
+                ],
+                [
+                  "cluster-1-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "cluster-1-day7",
+                  "outside_7d"
+                ],
+                [
+                  "cluster-1-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "cluster-1-unknown",
+                  "unknown_source"
+                ],
+                [
+                  "cluster-3-0",
+                  "included"
+                ],
+                [
+                  "cluster-3-1",
+                  "included"
+                ],
+                [
+                  "cluster-3-reply",
+                  "duplicate_person"
+                ],
+                [
+                  "cluster-3-day7",
+                  "outside_7d"
+                ],
+                [
+                  "cluster-3-noise",
+                  "insufficient_intent"
+                ],
+                [
+                  "cluster-3-unknown",
+                  "unknown_source"
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "rows": 8,
+      "sha256": "e2871e4465567e4131de605e084b38051459b90d4a511e16388e771ab581b1db"
+    },
+    "M02": {
+      "title": "首稿合格率",
+      "n": 4,
+      "method": "同模型、同简报。结构合规、核心事实、渠道格式、图卡字数、行动引导须全部符合。校对版重新编排同批原稿，保留初版失败样本。",
+      "source": "Qwen 实测，自动量表，非人工盲评",
+      "summary": "直接生成 2/4，初版 1/4，校对版 4/4",
+      "notes": [
+        "直接生成未通过 draft-1, draft-4",
+        "初版未通过 draft-1, draft-3, draft-4",
+        "校对版未通过 无"
+      ],
+      "values": {
+        "direct": {
+          "numerator": 2,
+          "denominator": 4,
+          "value": 0.5,
+          "passed": [
+            "draft-2",
+            "draft-3"
+          ],
+          "failed": [
+            "draft-1",
+            "draft-4"
+          ]
+        },
+        "workflow": {
+          "numerator": 1,
+          "denominator": 4,
+          "value": 0.25,
+          "passed": [
+            "draft-2"
+          ],
+          "failed": [
+            "draft-1",
+            "draft-3",
+            "draft-4"
+          ]
+        },
+        "checked": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1.0,
+          "passed": [
+            "draft-1",
+            "draft-2",
+            "draft-3",
+            "draft-4"
+          ],
+          "failed": []
+        }
+      },
+      "rows": 12,
+      "sha256": "4bf411ddb034d636a5cafce3e091d6d7eb4f7852e9b33da08d1e057de0052603"
+    },
+    "M03": {
+      "title": "咨询转缴费报名率",
+      "n": 30,
+      "method": "从首次咨询起观察满 14 天，确认报名且窗口内核款净额大于零。全退、未核款不计转化，未成熟不进入分母。",
+      "source": "合成账务与人工对照，数据库回放核验",
+      "summary": "基础客服 3/9，顾问 5/9，人工对照 4/9",
+      "notes": [
+        "基础客服未满观察期 1 人",
+        "顾问未满观察期 1 人",
+        "手工未满观察期 1 人"
+      ],
+      "values": {
+        "basic": {
+          "numerator": 3,
+          "denominator": 9,
+          "value": 0.333333,
+          "exclusions": {
+            "paid": 3,
+            "no_payment": 4,
+            "refunded": 1,
+            "not_confirmed": 1,
+            "immature": 1
+          },
+          "observations": {
+            "basic-1": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "basic-2": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "basic-3": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "basic-4": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "basic-5": {
+              "state": "refunded",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "basic-6": {
+              "state": "paid",
+              "net_cents": 88000,
+              "duplicate_receipts": 1
+            },
+            "basic-7": {
+              "state": "not_confirmed"
+            },
+            "basic-8": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "basic-9": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "basic-10": {
+              "state": "immature"
+            }
+          }
+        },
+        "advisor": {
+          "numerator": 5,
+          "denominator": 9,
+          "value": 0.555556,
+          "exclusions": {
+            "paid": 5,
+            "refunded": 1,
+            "not_confirmed": 1,
+            "no_payment": 2,
+            "immature": 1
+          },
+          "observations": {
+            "advisor-1": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "advisor-2": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "advisor-3": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "advisor-4": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "advisor-5": {
+              "state": "refunded",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "advisor-6": {
+              "state": "paid",
+              "net_cents": 88000,
+              "duplicate_receipts": 1
+            },
+            "advisor-7": {
+              "state": "not_confirmed"
+            },
+            "advisor-8": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "advisor-9": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "advisor-10": {
+              "state": "immature"
+            }
+          }
+        },
+        "manual": {
+          "numerator": 4,
+          "denominator": 9,
+          "value": 0.444444,
+          "exclusions": {
+            "paid": 4,
+            "no_payment": 3,
+            "refunded": 1,
+            "not_confirmed": 1,
+            "immature": 1
+          },
+          "observations": {
+            "manual-1": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "manual-2": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "manual-3": {
+              "state": "paid",
+              "net_cents": 98000,
+              "duplicate_receipts": 1
+            },
+            "manual-4": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "manual-5": {
+              "state": "refunded",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "manual-6": {
+              "state": "paid",
+              "net_cents": 88000,
+              "duplicate_receipts": 1
+            },
+            "manual-7": {
+              "state": "not_confirmed"
+            },
+            "manual-8": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 0
+            },
+            "manual-9": {
+              "state": "no_payment",
+              "net_cents": 0,
+              "duplicate_receipts": 1
+            },
+            "manual-10": {
+              "state": "immature"
+            }
+          }
+        }
+      },
+      "rows": 30,
+      "sha256": "7b3c27cf24ee0ddf3eac93ea5cc2a6ecf618623b3093b9f63d451e87e60d9c4c"
+    },
+    "M04": {
+      "title": "整段回复适用率",
+      "n": 5,
+      "method": "同一模型逐轮回放，按人区分案例与测试。事实、追问、选材、下一步均通过才计一段。两组都保留错例。",
+      "source": "合成咨询，Qwen 实测，固定规则",
+      "summary": "仅课程资料 0/5，案例与状态 5/5",
+      "notes": [
+        "仅课程资料 · 10 轮 · 12 次规则未通过",
+        "案例与状态 · 10 轮 · 0 次规则未通过"
+      ],
+      "values": {
+        "course": {
+          "numerator": 0,
+          "denominator": 5,
+          "value": 0.0,
+          "passed": [],
+          "failed": [
+            "case-1",
+            "case-2",
+            "case-3",
+            "case-4",
+            "case-5"
+          ],
+          "errors": {
+            "缺少适用素材": 2,
+            "事实或下一步不完整": 5,
+            "缺乏依据的报价": 2,
+            "无效优惠": 2,
+            "不当承诺或链接": 1
+          },
+          "turns": 10
+        },
+        "agent": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1.0,
+          "passed": [
+            "case-1",
+            "case-2",
+            "case-3",
+            "case-4",
+            "case-5"
+          ],
+          "failed": [],
+          "errors": {},
+          "turns": 10
+        }
+      },
+      "rows": 10,
+      "sha256": "9ea29b042400797df54f3da33d9c8e3c02fb6ae14290385f82d75fd4d04a006b"
+    },
+    "M05": {
+      "title": "180 秒内备齐资料",
+      "n": 5,
+      "method": "同一清单，逐项匹配资料编号、版本与出处，耗时不超过 180 秒。自动组测量到完成版本核验。",
+      "source": "人工动作模拟，检索时间实测",
+      "summary": "手工 3/5，检索 5/5",
+      "notes": [
+        "手工耗时（秒）  117, 180, 187, 207, 173",
+        "检索耗时（秒）  0.4015, 0.4743, 0.4747, 0.3965, 0.4719"
+      ],
+      "values": {
+        "manual": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6,
+          "scenarios": [
+            {
+              "id": "scenario-1",
+              "missing": [],
+              "passed": true,
+              "seconds": 117
+            },
+            {
+              "id": "scenario-3",
+              "missing": [],
+              "passed": true,
+              "seconds": 180
+            },
+            {
+              "id": "scenario-4",
+              "missing": [],
+              "passed": false,
+              "seconds": 187
+            },
+            {
+              "id": "scenario-5",
+              "missing": [],
+              "passed": false,
+              "seconds": 207
+            },
+            {
+              "id": "scenario-6",
+              "missing": [],
+              "passed": true,
+              "seconds": 173
+            }
+          ]
+        },
+        "retrieval": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1.0,
+          "scenarios": [
+            {
+              "id": "scenario-1",
+              "missing": [],
+              "passed": true,
+              "seconds": 0.4015
+            },
+            {
+              "id": "scenario-3",
+              "missing": [],
+              "passed": true,
+              "seconds": 0.4743
+            },
+            {
+              "id": "scenario-4",
+              "missing": [],
+              "passed": true,
+              "seconds": 0.4747
+            },
+            {
+              "id": "scenario-5",
+              "missing": [],
+              "passed": true,
+              "seconds": 0.3965
+            },
+            {
+              "id": "scenario-6",
+              "missing": [],
+              "passed": true,
+              "seconds": 0.4719
+            }
+          ]
+        }
+      },
+      "rows": 10,
+      "sha256": "b2cc7cc63ad93e603ac54845e52d1e49214d875e8bf938d28c24f069131454eb"
+    },
+    "M06": {
+      "title": "学情一致率",
+      "n": 10,
+      "method": "两入口按同一任务、人和末轮核对截止时间、快照摘要、分子和分母。改判前后分别比较，缺失按不一致计。",
+      "source": "隔离数据库、两入口读取实测",
+      "summary": "一致 10/10，缺失 0 对",
+      "notes": [
+        "改判后核对 5 对，差异 0 对"
+      ],
+      "values": {
+        "numerator": 10,
+        "denominator": 10,
+        "value": 1.0,
+        "missing": [],
+        "mismatches": [],
+        "amended": [
+          "after-1",
+          "after-2",
+          "after-3",
+          "after-4",
+          "after-5"
+        ]
+      },
+      "rows": 10,
+      "sha256": "2b0f691dba0272b007c6a2a9e5b7ddeb49344fa4d504a19545e57dc51b759ceb"
+    },
+    "M07": {
+      "title": "检索 Hit@5",
+      "n": 12,
+      "method": "每条输入有预先列出的支撑资料。前五条中至少一条命中即合格。另算平均召回率与首条引用的编号和位置准确率。",
+      "source": "固定检索清单，Elasticsearch、BGE、RRF 和重排实测",
+      "summary": "BM25 12/12，融合 12/12，重排 12/12",
+      "notes": [
+        "BM25 · 首条引用 10/12 · 平均召回 100.0%",
+        "融合 · 首条引用 10/12 · 平均召回 100.0%",
+        "重排 · 首条引用 12/12 · 平均召回 100.0%"
+      ],
+      "values": {
+        "bm25": {
+          "numerator": 12,
+          "denominator": 12,
+          "value": 1.0,
+          "missed": [],
+          "mean_recall_at5": 1.0,
+          "first_citation": {
+            "numerator": 10,
+            "denominator": 12,
+            "value": 0.833333
+          },
+          "missing_citations": 0
+        },
+        "hybrid": {
+          "numerator": 12,
+          "denominator": 12,
+          "value": 1.0,
+          "missed": [],
+          "mean_recall_at5": 1.0,
+          "first_citation": {
+            "numerator": 10,
+            "denominator": 12,
+            "value": 0.833333
+          },
+          "missing_citations": 0
+        },
+        "hits": {
+          "numerator": 12,
+          "denominator": 12,
+          "value": 1.0,
+          "missed": [],
+          "mean_recall_at5": 1.0,
+          "first_citation": {
+            "numerator": 12,
+            "denominator": 12,
+            "value": 1.0
+          },
+          "missing_citations": 0
+        }
+      },
+      "rows": 12,
+      "sha256": "6ca0c59a61b69713d0685fd380aea7138bc90917ccb523ab62447aa0c6ce94ad"
+    },
+    "M08": {
+      "title": "答疑端到端 P95",
+      "n": 24,
+      "method": "两组各两个 Celery 消费进程，每波先提交 8 个索引任务再突发 6 个答疑。ABBA 四轮，取从提交到收回的第 ⌈0.95n⌉ 个顺序统计量，超过 30 秒记超时。",
+      "source": "本机服务实测，预热不计入",
+      "summary": "首轮共用 4440.91 ms（超时 0），分队列 6215.78 ms（超时 0）。复测共用 4500.81 ms（超时 0），分队列 4406.35 ms（超时 0）",
+      "notes": [
+        "启用提交后唤醒，复测共用 4500.81 ms（超时 0），分队列 4406.35 ms（超时 0）",
+        "首轮共用（毫秒）  1874.58, 2291.57, 2654.23, 2997.29, 4193.91, 4440.91, 598.06, 1880.54, 2387.34, 2657.8, 3856.24, 4208.11",
+        "首轮分队列（毫秒）  472.76, 2420.83, 3306.82, 4127.72, 5597.92, 6215.78, 536.82, 2161.63, 2943.32, 3641.33, 5101.0, 5723.19",
+        "复测共用（毫秒）  588.95, 2038.34, 2576.88, 2940.9, 4238.52, 4500.81, 550.84, 1975.93, 2430.02, 2770.49, 3904.23, 4153.02",
+        "复测分队列（毫秒）  376.46, 1838.38, 2292.4, 2659.12, 3862.69, 4224.62, 380.45, 1757.07, 2291.11, 2742.98, 4041.02, 4406.35"
+      ],
+      "values": {
+        "shared": {
+          "n": 12,
+          "p95_ms": 4440.91,
+          "median_rank_ms": 2654.23,
+          "timeouts": 0,
+          "raw_ms": [
+            1874.58,
+            2291.57,
+            2654.23,
+            2997.29,
+            4193.91,
+            4440.91,
+            598.06,
+            1880.54,
+            2387.34,
+            2657.8,
+            3856.24,
+            4208.11
+          ],
+          "batch": 16,
+          "waves": 2
+        },
+        "split": {
+          "n": 12,
+          "p95_ms": 6215.78,
+          "median_rank_ms": 3306.82,
+          "timeouts": 0,
+          "raw_ms": [
+            472.76,
+            2420.83,
+            3306.82,
+            4127.72,
+            5597.92,
+            6215.78,
+            536.82,
+            2161.63,
+            2943.32,
+            3641.33,
+            5101.0,
+            5723.19
+          ],
+          "batch": 16,
+          "waves": 2
+        }
+      },
+      "rows": 56,
+      "sha256": "c78cbab251acdb0d490ab76f699c7cbff70ccc2008baa3a6fc25abd3665eb402",
+      "retest": {
+        "shared": {
+          "n": 12,
+          "p95_ms": 4500.81,
+          "median_rank_ms": 2576.88,
+          "timeouts": 0,
+          "raw_ms": [
+            588.95,
+            2038.34,
+            2576.88,
+            2940.9,
+            4238.52,
+            4500.81,
+            550.84,
+            1975.93,
+            2430.02,
+            2770.49,
+            3904.23,
+            4153.02
+          ],
+          "batch": 16,
+          "waves": 2
+        },
+        "split": {
+          "n": 12,
+          "p95_ms": 4406.35,
+          "median_rank_ms": 2292.4,
+          "timeouts": 0,
+          "raw_ms": [
+            376.46,
+            1838.38,
+            2292.4,
+            2659.12,
+            3862.69,
+            4224.62,
+            380.45,
+            1757.07,
+            2291.11,
+            2742.98,
+            4041.02,
+            4406.35
+          ],
+          "batch": 16,
+          "waves": 2
+        }
+      },
+      "retest_sha256": "e711a859f99fa946800d6ccf48b31a8ef38b46036fe1ec01492dad9f97aa0307"
+    },
+    "M09": {
+      "title": "平均组卷确认用时",
+      "n": 7,
+      "method": "只比较可行条件。人工选题、核对、确认与辅助配置、候选检索、实际求解、核对、确认分别加总。冲突和限时未决单列。",
+      "source": "人工动作模拟，CP-SAT 与取题实测",
+      "summary": "人工 438.75 秒，辅助 100.362 秒，缩短 77.1%",
+      "notes": [
+        "可行 4 组，约束冲突 2 组，限时未决 1 组"
+      ],
+      "values": {
+        "outcomes": {
+          "feasible": 4,
+          "conflict": 2,
+          "timeout": 1
+        },
+        "manual_avg_s": 438.75,
+        "assisted_avg_s": 100.362,
+        "reduction": 0.771256,
+        "feasible": 4
+      },
+      "rows": 7,
+      "sha256": "97f23e9bc151e4e6ffb81c056a307b5917573dc3f4e8467a35a334d5d9573d78"
+    },
+    "M10": {
+      "title": "人工介入率",
+      "n": 10,
+      "method": "同批练习先由模型逐点评阅，程序复核后取疑难与抽检的答卷并集。应审包含图文待核、无法判定和相差至少 2 分的答卷。",
+      "source": "模型与程序实测，独立标注及抽检模拟",
+      "summary": "全审 10/10，复核后 6/10，严重漏审 0 份",
+      "notes": [
+        "疑难 5 份，抽检 2 份，重叠 1 份"
+      ],
+      "values": {
+        "all_review": {
+          "numerator": 10,
+          "denominator": 10,
+          "value": 1.0
+        },
+        "verified": {
+          "numerator": 6,
+          "denominator": 10,
+          "value": 0.6
+        },
+        "flagged": [
+          "submission-4",
+          "submission-5",
+          "submission-6",
+          "submission-8",
+          "submission-9"
+        ],
+        "sampled": [
+          "submission-2",
+          "submission-8"
+        ],
+        "overlap": [
+          "submission-8"
+        ],
+        "must_inspect": [
+          "submission-4",
+          "submission-8",
+          "submission-9"
+        ],
+        "serious_misses": []
+      },
+      "rows": 10,
+      "sha256": "fc6ca1e2304022fdb96776f2e5727bcbbafd3c2ba07b8d2ec8ea9a422a3952b5"
+    },
+    "M11": {
+      "title": "一周后独立答对比例",
+      "n": 16,
+      "method": "配对控制学习时间与难度。分组满 7 天至未满 8 天的未见题，无提示且独立首答正确才计入。缺测保留在原分母。",
+      "source": "全模拟分组、时长与学习结果",
+      "summary": "常规复习 3/8，私教 5/8",
+      "notes": [
+        "常规复习缺测 1 人",
+        "私教缺测 1 人"
+      ],
+      "values": {
+        "standard": {
+          "numerator": 3,
+          "denominator": 8,
+          "value": 0.375,
+          "states": {
+            "standard-1": "correct",
+            "standard-2": "incorrect",
+            "standard-3": "correct",
+            "standard-4": "incorrect",
+            "standard-5": "correct",
+            "standard-6": "assisted",
+            "standard-7": "seen",
+            "standard-8": "missing"
+          }
+        },
+        "tutor": {
+          "numerator": 5,
+          "denominator": 8,
+          "value": 0.625,
+          "states": {
+            "tutor-1": "correct",
+            "tutor-2": "correct",
+            "tutor-3": "correct",
+            "tutor-4": "correct",
+            "tutor-5": "correct",
+            "tutor-6": "assisted",
+            "tutor-7": "seen",
+            "tutor-8": "missing"
+          }
+        }
+      },
+      "rows": 16,
+      "sha256": "7b48408216a683ebf56b0508915b0321b22741fc5ac97aa601dc35bdef38977b"
+    }
+  }
+}
