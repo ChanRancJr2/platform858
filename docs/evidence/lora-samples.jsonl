@@ -1,0 +1,80 @@
+{"id": "conv-intersection-2", "family": "conv-intersection", "text": "卷积求重叠长度，答卷把两个区间的并集宽度 2 当成了积分长度。", "label": "A", "split": "train"}
+{"id": "conv-intersection-3", "family": "conv-intersection", "text": "卷积求重叠长度，答卷把两个区间的并集宽度 3 当成了积分长度。", "label": "A", "split": "train"}
+{"id": "conv-intersection-5", "family": "conv-intersection", "text": "卷积求重叠长度，答卷把两个区间的并集宽度 5 当成了积分长度。", "label": "A", "split": "train"}
+{"id": "conv-intersection-7", "family": "conv-intersection", "text": "卷积求重叠长度，答卷把两个区间的并集宽度 7 当成了积分长度。", "label": "A", "split": "train"}
+{"id": "rect-left-2", "family": "rect-left", "text": "做矩形卷积时只用了一个信号的起点 2，漏掉了另一个下限。", "label": "A", "split": "train"}
+{"id": "rect-left-3", "family": "rect-left", "text": "做矩形卷积时只用了一个信号的起点 3，漏掉了另一个下限。", "label": "A", "split": "train"}
+{"id": "rect-left-5", "family": "rect-left", "text": "做矩形卷积时只用了一个信号的起点 5，漏掉了另一个下限。", "label": "A", "split": "train"}
+{"id": "rect-left-7", "family": "rect-left", "text": "做矩形卷积时只用了一个信号的起点 7，漏掉了另一个下限。", "label": "A", "split": "train"}
+{"id": "shift-support-2", "family": "shift-support", "text": "时移后只移动了区间左端，右端仍然写 2 秒。", "label": "A", "split": "train"}
+{"id": "shift-support-3", "family": "shift-support", "text": "时移后只移动了区间左端，右端仍然写 3 秒。", "label": "A", "split": "train"}
+{"id": "shift-support-5", "family": "shift-support", "text": "时移后只移动了区间左端，右端仍然写 5 秒。", "label": "A", "split": "train"}
+{"id": "shift-support-7", "family": "shift-support", "text": "时移后只移动了区间左端，右端仍然写 7 秒。", "label": "A", "split": "train"}
+{"id": "conv-right-2", "family": "conv-right", "text": "画交集时把右端点取成较大的 2，未取较小终点。", "label": "A", "split": "train"}
+{"id": "conv-right-3", "family": "conv-right", "text": "画交集时把右端点取成较大的 3，未取较小终点。", "label": "A", "split": "train"}
+{"id": "conv-right-5", "family": "conv-right", "text": "画交集时把右端点取成较大的 5，未取较小终点。", "label": "A", "split": "train"}
+{"id": "conv-right-7", "family": "conv-right", "text": "画交集时把右端点取成较大的 7，未取较小终点。", "label": "A", "split": "train"}
+{"id": "conv-plateau-4", "family": "conv-plateau", "text": "两个宽度不等的矩形卷积，分段界点漏掉了 4，整个中间重叠段消失。", "label": "A", "split": "valid"}
+{"id": "conv-plateau-6", "family": "conv-plateau", "text": "两个宽度不等的矩形卷积，分段界点漏掉了 6，整个中间重叠段消失。", "label": "A", "split": "valid"}
+{"id": "conv-disjoint-4", "family": "conv-disjoint", "text": "两个支撑区间根本没有交集，却把负的重叠长度 -4 写入答案。", "label": "A", "split": "test"}
+{"id": "conv-disjoint-6", "family": "conv-disjoint", "text": "两个支撑区间根本没有交集，却把负的重叠长度 -6 写入答案。", "label": "A", "split": "test"}
+{"id": "delay-2", "family": "delay", "text": "x(t-2) 被画成向左移动，和推迟的方向相反。", "label": "B", "split": "train"}
+{"id": "delay-3", "family": "delay", "text": "x(t-3) 被画成向左移动，和推迟的方向相反。", "label": "B", "split": "train"}
+{"id": "delay-5", "family": "delay", "text": "x(t-5) 被画成向左移动，和推迟的方向相反。", "label": "B", "split": "train"}
+{"id": "delay-7", "family": "delay", "text": "x(t-7) 被画成向左移动，和推迟的方向相反。", "label": "B", "split": "train"}
+{"id": "advance-2", "family": "advance", "text": "把 x(t+2) 解释成延时，所有点都向右移动了。", "label": "B", "split": "train"}
+{"id": "advance-3", "family": "advance", "text": "把 x(t+3) 解释成延时，所有点都向右移动了。", "label": "B", "split": "train"}
+{"id": "advance-5", "family": "advance", "text": "把 x(t+5) 解释成延时，所有点都向右移动了。", "label": "B", "split": "train"}
+{"id": "advance-7", "family": "advance", "text": "把 x(t+7) 解释成延时，所有点都向右移动了。", "label": "B", "split": "train"}
+{"id": "impulse-2", "family": "impulse", "text": "冲激 δ(t-2) 的位置被画在负半轴。", "label": "B", "split": "train"}
+{"id": "impulse-3", "family": "impulse", "text": "冲激 δ(t-3) 的位置被画在负半轴。", "label": "B", "split": "train"}
+{"id": "impulse-5", "family": "impulse", "text": "冲激 δ(t-5) 的位置被画在负半轴。", "label": "B", "split": "train"}
+{"id": "impulse-7", "family": "impulse", "text": "冲激 δ(t-7) 的位置被画在负半轴。", "label": "B", "split": "train"}
+{"id": "step-2", "family": "step", "text": "阶跃 u(t+2) 的跳变时刻写成正数，混淆了提前和推迟。", "label": "B", "split": "train"}
+{"id": "step-3", "family": "step", "text": "阶跃 u(t+3) 的跳变时刻写成正数，混淆了提前和推迟。", "label": "B", "split": "train"}
+{"id": "step-5", "family": "step", "text": "阶跃 u(t+5) 的跳变时刻写成正数，混淆了提前和推迟。", "label": "B", "split": "train"}
+{"id": "step-7", "family": "step", "text": "阶跃 u(t+7) 的跳变时刻写成正数，混淆了提前和推迟。", "label": "B", "split": "train"}
+{"id": "delay-sequence-4", "family": "delay-sequence", "text": "序列 x[k-4] 对应的平移箭头指向左方。", "label": "B", "split": "valid"}
+{"id": "delay-sequence-6", "family": "delay-sequence", "text": "序列 x[k-6] 对应的平移箭头指向左方。", "label": "B", "split": "valid"}
+{"id": "peak-4", "family": "peak", "text": "原来峰值在零点，代入 t+4 后却说峰在 4 秒，平移方向弄反。", "label": "B", "split": "test"}
+{"id": "peak-6", "family": "peak", "text": "原来峰值在零点，代入 t+6 后却说峰在 6 秒，平移方向弄反。", "label": "B", "split": "test"}
+{"id": "sampling-rate-2", "family": "sampling-rate", "text": "最高频率 2 千赫，采样频率直接取成最高频率，没有检查两倍条件。", "label": "C", "split": "train"}
+{"id": "sampling-rate-3", "family": "sampling-rate", "text": "最高频率 3 千赫，采样频率直接取成最高频率，没有检查两倍条件。", "label": "C", "split": "train"}
+{"id": "sampling-rate-5", "family": "sampling-rate", "text": "最高频率 5 千赫，采样频率直接取成最高频率，没有检查两倍条件。", "label": "C", "split": "train"}
+{"id": "sampling-rate-7", "family": "sampling-rate", "text": "最高频率 7 千赫，采样频率直接取成最高频率，没有检查两倍条件。", "label": "C", "split": "train"}
+{"id": "overlap-2", "family": "overlap", "text": "频谱搬移后相邻镜像已经重叠 2 赫兹，却断言能无失真重建。", "label": "C", "split": "train"}
+{"id": "overlap-3", "family": "overlap", "text": "频谱搬移后相邻镜像已经重叠 3 赫兹，却断言能无失真重建。", "label": "C", "split": "train"}
+{"id": "overlap-5", "family": "overlap", "text": "频谱搬移后相邻镜像已经重叠 5 赫兹，却断言能无失真重建。", "label": "C", "split": "train"}
+{"id": "overlap-7", "family": "overlap", "text": "频谱搬移后相邻镜像已经重叠 7 赫兹，却断言能无失真重建。", "label": "C", "split": "train"}
+{"id": "radian-2", "family": "radian", "text": "给的是最高角频率 2π，却当作普通频率代入奈奎斯特条件。", "label": "C", "split": "train"}
+{"id": "radian-3", "family": "radian", "text": "给的是最高角频率 3π，却当作普通频率代入奈奎斯特条件。", "label": "C", "split": "train"}
+{"id": "radian-5", "family": "radian", "text": "给的是最高角频率 5π，却当作普通频率代入奈奎斯特条件。", "label": "C", "split": "train"}
+{"id": "radian-7", "family": "radian", "text": "给的是最高角频率 7π，却当作普通频率代入奈奎斯特条件。", "label": "C", "split": "train"}
+{"id": "undersample-2", "family": "undersample", "text": "采样率只有最高频率的 1.2 倍，答卷说不会出现混叠。", "label": "C", "split": "train"}
+{"id": "undersample-3", "family": "undersample", "text": "采样率只有最高频率的 1.3 倍，答卷说不会出现混叠。", "label": "C", "split": "train"}
+{"id": "undersample-5", "family": "undersample", "text": "采样率只有最高频率的 1.5 倍，答卷说不会出现混叠。", "label": "C", "split": "train"}
+{"id": "undersample-7", "family": "undersample", "text": "采样率只有最高频率的 1.7 倍，答卷说不会出现混叠。", "label": "C", "split": "train"}
+{"id": "edge-4", "family": "edge", "text": "采样率正好两倍，未考虑端点 4 千赫的谱线相位就保证可还原。", "label": "C", "split": "valid"}
+{"id": "edge-6", "family": "edge", "text": "采样率正好两倍，未考虑端点 6 千赫的谱线相位就保证可还原。", "label": "C", "split": "valid"}
+{"id": "period-4", "family": "period", "text": "把采样周期上界取成 1 除以带宽 4，漏检奈奎斯特极限。", "label": "C", "split": "test"}
+{"id": "period-6", "family": "period", "text": "把采样周期上界取成 1 除以带宽 6，漏检奈奎斯特极限。", "label": "C", "split": "test"}
+{"id": "subtract-2", "family": "subtract", "text": "卷积区间端点都正确，最后的减法把 2+2 减 2 算成 3。", "label": "D", "split": "train"}
+{"id": "subtract-3", "family": "subtract", "text": "卷积区间端点都正确，最后的减法把 3+2 减 3 算成 3。", "label": "D", "split": "train"}
+{"id": "subtract-5", "family": "subtract", "text": "卷积区间端点都正确，最后的减法把 5+2 减 5 算成 3。", "label": "D", "split": "train"}
+{"id": "subtract-7", "family": "subtract", "text": "卷积区间端点都正确，最后的减法把 7+2 减 7 算成 3。", "label": "D", "split": "train"}
+{"id": "height-2", "family": "height", "text": "积分上下限正确，两个高度都为 2，相乘时漏了一个因子。", "label": "D", "split": "train"}
+{"id": "height-3", "family": "height", "text": "积分上下限正确，两个高度都为 3，相乘时漏了一个因子。", "label": "D", "split": "train"}
+{"id": "height-5", "family": "height", "text": "积分上下限正确，两个高度都为 5，相乘时漏了一个因子。", "label": "D", "split": "train"}
+{"id": "height-7", "family": "height", "text": "积分上下限正确，两个高度都为 7，相乘时漏了一个因子。", "label": "D", "split": "train"}
+{"id": "units-2", "family": "units", "text": "采样条件列式正确，最后把 2 毫秒换成秒时少除一个 1000。", "label": "D", "split": "train"}
+{"id": "units-3", "family": "units", "text": "采样条件列式正确，最后把 3 毫秒换成秒时少除一个 1000。", "label": "D", "split": "train"}
+{"id": "units-5", "family": "units", "text": "采样条件列式正确，最后把 5 毫秒换成秒时少除一个 1000。", "label": "D", "split": "train"}
+{"id": "units-7", "family": "units", "text": "采样条件列式正确，最后把 7 毫秒换成秒时少除一个 1000。", "label": "D", "split": "train"}
+{"id": "sum-2", "family": "sum", "text": "时移方向和步骤都正确，但最后 2 加 2 的算术出错。", "label": "D", "split": "train"}
+{"id": "sum-3", "family": "sum", "text": "时移方向和步骤都正确，但最后 2 加 3 的算术出错。", "label": "D", "split": "train"}
+{"id": "sum-5", "family": "sum", "text": "时移方向和步骤都正确，但最后 2 加 5 的算术出错。", "label": "D", "split": "train"}
+{"id": "sum-7", "family": "sum", "text": "时移方向和步骤都正确，但最后 2 加 7 的算术出错。", "label": "D", "split": "train"}
+{"id": "primitive-4", "family": "primitive", "text": "积分范围已经核对正确，对 2t 求原函数时仍多乘了系数 4。", "label": "D", "split": "valid"}
+{"id": "primitive-6", "family": "primitive", "text": "积分范围已经核对正确，对 2t 求原函数时仍多乘了系数 6。", "label": "D", "split": "valid"}
+{"id": "fraction-4", "family": "fraction", "text": "代入和公式均正确，在最后一步把 1/4 与 1/4 相加算成 1/(2×4)。", "label": "D", "split": "test"}
+{"id": "fraction-6", "family": "fraction", "text": "代入和公式均正确，在最后一步把 1/6 与 1/6 相加算成 1/(2×6)。", "label": "D", "split": "test"}
