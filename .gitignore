@@ -24,3 +24,26 @@ tmp/
 /归档/
 /教学与面试/
 /docs/面试*
+
+# Local collaboration and runtime data
+/AGENTS.md
+/tools/brief.py
+/runtime/
+.models/
+.cache/
+*.dpapi
+*.safetensors
+*.onnx
+*.pt
+*.bin
+*.whl
+*.bundle
+*.zip
+*.mp4
+*.wav
+*.tlog
+*.tsbuildinfo
+*.egg-info/
+*.bak
+*.dump
+*.parquet

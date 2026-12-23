@@ -259,7 +259,8 @@ def test_evaluation_schema():
 
 
 def test_teaching_schema():
-    _, stmts = render(command.upgrade, "head")
+    # The dependency count belongs to the historic teaching checkpoint.
+    _, stmts = render(command.upgrade, "0012")
     check_dependencies(stmts, expected=314)
     down, _ = render(command.downgrade, "0012:0011")
     restore, _ = render(command.upgrade, "0011:0012", "restore=held")

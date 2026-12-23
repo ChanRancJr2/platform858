@@ -3,9 +3,29 @@ name = "platform858"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "a2a-sdk[http-server]>=0.3.5,<0.4",
     "alembic>=1.15,<2",
+    "celery[redis]>=5.4,<6",
+    "datasketch>=1.6,<2",
+    "elasticsearch>=8.15,<9",
     "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
+    "imageio-ffmpeg>=0.6,<1",
+    "langchain>=1,<2",
+    "langgraph>=1,<2",
+    "mcp>=1.14,<2",
+    "networkx>=3.4,<4",
+    "numpy>=2,<3",
+    "ortools>=9.12,<10",
+    "pgvector>=0.3,<1",
+    "pillow>=11,<13",
+    "polars>=1.32,<2",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic>=2.10,<3",
+    "python-multipart>=0.0.20,<1",
+    "redis>=5,<8",
     "sqlalchemy>=2.0,<2.1",
+    "sympy>=1.13,<2",
     "uvicorn>=0.32,<1",
 ]
 
