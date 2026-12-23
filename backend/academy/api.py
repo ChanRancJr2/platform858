@@ -209,6 +209,7 @@ def retry(uid:UUID,request:Request,user:User):
 
 class Brief(Ticket):
     topic:Literal["conv","sample","shift"]
+    source_id:UUID|None=None
     headline:str=Field(default="",max_length=45)
     audience:str=Field(default="",max_length=45)
     aim:str=Field(default="",max_length=48)
@@ -219,7 +220,7 @@ class Brief(Ticket):
 def project(payload:Brief,request:Request,user:User):
     user.require("content")
     with engine(request).begin() as c:
-        return content.create(c,user.id,payload.model_dump(exclude={"key"}),payload.key)
+        return content.create(c,user.id,payload.model_dump(mode="json",exclude={"key"},exclude_none=True),payload.key)
 
 
 @api.get("/content/works/{wid}")

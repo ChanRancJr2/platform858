@@ -85,6 +85,15 @@ def create(c,actor,payload,key):
     if old:
         if old["input"]["request"]!=fingerprint(payload): raise jobs.Conflict("简报已变化，请重新提交")
         return dict(project=old["input"]["project"],job=str(old["id"]))
+    if sid:=payload.get("source_id"):
+        source=row(c,"""SELECT id::text,code,name,revision FROM source s
+             WHERE id=:sid AND topic=:topic AND kind='note' AND active AND 'content'=ANY(permitted)
+             AND cohort=:year AND course='858' AND attributes->>'imported'='true'
+             AND EXISTS (SELECT 1 FROM chunk WHERE source_id=s.id AND embedding IS NOT NULL)
+             FOR SHARE""",sid=sid,topic=topic,year=YEAR)
+        if not source: raise jobs.Conflict("所选讲义已更新或尚未完成索引，请刷新计划")
+        if payload.get("mode")!="slides": raise jobs.Conflict("导入讲义没有配套录播，请选择图卡配音")
+        proposal["source"]=dict(source)
     c.execute(text("""INSERT INTO project(id,topic,headline,audience,aim,evidence,author)
        VALUES(:id,:t,:headline,:audience,:aim,:e,:a)"""),dict(id=pid,t=topic,e=Jsonb(proposal),a=actor,**new))
     for channel in CHANNELS:
@@ -96,23 +105,31 @@ def create(c,actor,payload,key):
 
 def local_draft(ch,brief,lead=None):
     title=brief["headline"]
-    sentences=[v.strip()+"。" for v in brief["fact"].split("。") if v.strip()]
-    text=brief["fact"]
+    text=brief["fact"].strip()
+    if not text:raise ValueError("讲义内容为空")
+    sentences=[s.strip() for s in re.split(r"(?<=[。！？；])|\n+",text) if s.strip()]
     intro=lead or "这份讲解面向"+brief["audience"]+"。"
-    cards=[{"title":t,"text":body[:110]} for t,body in zip(
-           ["01 先读条件","02 算清关键一步","03 换个角度检查"],
-           [sentences[0],sentences[1],sentences[2] if len(sentences)>2 else sentences[-1]],strict=True)]
+    highlights=[s for s in sentences if len(s)<=90]
+    if len(highlights)>=3:
+        plan=list(zip(["01 先读条件","02 算清关键一步","03 换个角度检查"],highlights[:3],strict=True))
+    else:
+        plan=[("01 学习目标",intro),("02 讲义要点",highlights[0] if highlights else title),
+              ("03 复习提示",highlights[1] if len(highlights)>1 else brief["aim"])]
+    cards=[{"title":t,"text":body} for t,body in plan]
     heading=title.rstrip("？?")
-    bodies={"wechat":intro+"\n\n从已知条件开始\n"+sentences[0]+"\n\n推导关键一步\n"+"\n".join(sentences[1:])+
+    detail=("\n\n推导关键一步\n"+"".join(sentences[1:])) if len(sentences)>1 else ""
+    bodies={"wechat":intro+"\n\n从已知条件开始\n"+sentences[0]+detail+
                   "\n\n复习时，请遮住结果，先用自己的话复述条件，再对照讲义逐步核验。"+
                   "\n\n回看位置\n"+brief.get("page","配套讲义"),
             "zhihu":heading+"？\n\n"+intro+"\n\n"+text+"\n\n可回看"+brief.get("page","配套讲义")+"，核对每一步使用的条件。",
             "red":intro+"\n\n"+"\n".join(card["text"] for card in cards),
             "bili":intro+"\n\n"+"\n".join(c["title"]+"　"+c["text"] for c in cards),
             "douyin":intro+"\n"+text}
+    body=bodies[ch]+"\n\n"+brief["aim"]
+    if len(body)>2400:body=intro+"\n\n"+text+"\n\n"+brief["aim"]
     return dict(title={"zhihu":"如何理解"+title+"？","red":"3 步看懂 · "+title,
             "bili":"板书精讲｜"+title,"douyin":"别再弄错 · "+title}.get(ch,title),
-            body=bodies[ch]+"\n\n"+brief["aim"],cards=cards,origin="资料编排")
+            body=body,cards=cards,origin="资料编排")
 
 
 def local_write(run,ch,brief):
@@ -125,8 +142,8 @@ def local_write(run,ch,brief):
                version="lead-local-2",max_tokens=44)
     lead=re.split(r"(?<=[。！？])|\n",r["text"].strip())[0].strip(" “ ”")
     vocab={"sample":"采样|频谱|混叠","shift":"时移|平移|移动|波形","conv":"卷积|重叠|端点"}
-    valid=(10<=len(lead)<=92 and lead.endswith(("。","？","！")) and re.search(vocab[brief["topic"]],lead)
-           and not re.search(r"\d|[=<>#*]|保过|独家|百分|保证|https?://|请输出|以下是|导语",lead))
+    valid=(10<=len(lead)<=40 and lead.endswith(("。","？","！")) and re.search(vocab[brief["topic"]],lead)
+           and not re.search(r"\d|[=<>#*]|保过|独家|百分|保证|https?://|请输出|以下是|导语|平台|职考|加油",lead))
     draft=local_draft(ch,brief,lead if valid else None)
     draft.update(origin="本机 Qwen 导语 + 讲义" if valid else "讲义编排 · 导语未采用",call=r["id"])
     return draft
@@ -229,17 +246,22 @@ def production(run,payload):
 
     def gather(state):
         brief=state["brief"]
+        pin=project["evidence"].get("source")
         dep=[brief["topic"],YEAR,payload["mode"]]
+        if pin:dep.append(pin["id"])
         packet=run.saved(scope,"取材",revision,dep)
         if packet:
             with run.engine.connect() as c: verify_sources(c,packet["sources"])
         else:
             run.update("通过 MCP 检索讲义与录播")
+            codes=[pin["code"]] if pin else [topic+"-note",topic+"-clip"]
+            query=TOPICS[topic]+" "+(pin["name"] if pin else COURSE[topic][0])
             trace=protocols.mcp(run.engine,run.settings,run.actor,"content","search_handouts",
-                                {"question":TOPICS[topic]+" "+COURSE[topic][0],"cohort":YEAR})
+                                {"question":query,"cohort":YEAR,"codes":codes})
             assets=[x for x in trace["rows"] if x["topic"]==topic and x["kind"] in ("note","video")]
             note=next((x for x in assets if x["kind"]=="note"),None)
             if not note: raise jobs.Conflict("缺少获准讲义")
+            if pin and note["id"]!=pin["id"]: raise jobs.Conflict("所选讲义已更新，请按新版创建计划")
             if payload["mode"]=="slides": assets=[note]
             if payload["mode"]=="recording" and not any(a["kind"]=="video" for a in assets):
                 raise jobs.Conflict("缺少获准录播")

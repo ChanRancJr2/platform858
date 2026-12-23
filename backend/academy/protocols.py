@@ -27,6 +27,7 @@ class PriceInput(Strict):
 
 class QueryInput(PriceInput):
     question:str=Field(min_length=1,max_length=200)
+    codes:list[str]|None=Field(default=None,min_length=1,max_length=12)
 
 
 class ErrorInput(Strict):
@@ -104,10 +105,10 @@ def server(engine,settings,actor,module,call_id,digest):
         return result("lookup_price",data)
 
     @service.tool()
-    def search_handouts(question:str,cohort:int=YEAR)->Response:
+    def search_handouts(question:str,cohort:int=YEAR,codes:list[str]|None=None)->Response:
         """检索当前应用有权使用的讲义页和录播时间码。"""
-        if not 1<=len(question)<=200: raise ValueError("问题长度")
-        data=retrieve(engine,settings,question,module,cohort)
+        query=QueryInput(question=question,cohort=cohort,codes=codes)
+        data=retrieve(engine,settings,query.question,module,query.cohort,codes=set(codes) if codes else None)
         return result("search_handouts",data["hits"])
 
     @service.tool()

@@ -28,6 +28,13 @@ def require(ok, message):
         raise ValueError("验收未通过 · "+message)
 
 
+def decode_video(path):
+    media.ffmpeg(["-xerror","-i",path,"-map","0:v:0","-map","0:a:0","-f","null","-"])
+    captions=media.ffmpeg(["-i",path,"-map","0:s:0","-f","srt","-"]).stdout
+    require(b"-->" in captions,"字幕轨解码")
+    return ["video","audio","subtitles"]
+
+
 def browser_record(folder):
     record=json.loads((folder/"evidence-all.json").read_text(encoding="utf8"))
     require(re.fullmatch(r"[A-Za-z0-9_-]{1,20}", record["stamp"]), "使用合成测试编号")
@@ -78,10 +85,7 @@ def editions(c,project,record):
                 require((w,h)==((1280,720) if ch=="bili" else (720,1280)) and f["bytes"]==dl["bytes"],
                         "下载尺寸或大小")
                 require(abs(duration-f["seconds"])<.6,"浏览器与文件时长")
-                media.ffmpeg(["-xerror","-i",path,"-map","0:v:0","-map","0:a:0","-f","null","-"])
-                captions=media.ffmpeg(["-i",path,"-map","0:s:0","-f","srt","-"]).stdout
-                require(b"-->" in captions,"字幕轨解码")
-                downloads[ch]=dict(**dl,origin=f["origin"],decoded=["video","audio","subtitles"])
+                downloads[ch]=dict(**dl,origin=f["origin"],decoded=decode_video(path))
         files.append(dict(channel=ch,revision=rev,work=str(item["id"]),digest=item["digest"],
                           artifacts=len(item["files"]),sources=len(item["sources"])))
     require(set(downloads)=={"bili","douyin"},"双视频")
@@ -228,5 +232,45 @@ def run():
           len(models["calls"]),"次本机模型调用",len(screens),"张截图",dest.name)
 
 
+def handout():
+    record=json.loads((PROOF/"handout.json").read_text(encoding="utf8"))
+    engine=connect(Settings.read())
+    try:
+        with engine.connect() as c:
+            revisions=rows(c,"""SELECT id::text AS uid,code,revision,active FROM source
+                WHERE id=ANY(CAST(:ids AS uuid[])) ORDER BY revision""",
+                ids=[record[k]["id"] for k in ("first","second")])
+            require(len(revisions)==2 and revisions[0]["code"]==revisions[1]["code"]
+                    and [(r["active"],r["revision"]) for r in revisions]==[(False,1),(True,2)],"导入资料版本")
+            source=revisions[1]["uid"]
+            editions=rows(c,"""SELECT w.channel,e.files,e.sources FROM work w JOIN edition e ON w.id=e.work_id
+                WHERE w.project_id=:pid AND e.revision=1""",pid=record["project"])
+            require(len(editions)==len(record["works"])==5 and not record["errors"],"导入讲义五渠道输出")
+            for edition in editions:
+                client=next(r for r in record["works"] if r["channel"]==edition["channel"])
+                require(list(map(str,edition["sources"]))==[source]==[client["source"]],"引用资料版本")
+                for received,stored in zip(client["files"],edition["files"],strict=True):
+                    path=media.file(stored["path"])
+                    require(received=={k:v for k,v in stored.items() if k!="path"}
+                            and received["sha256"]==media.digest(path),"导入成品摘要")
+                    if stored["kind"]=="video":
+                        require(stored["origin"]=="slides+tts","讲义配音")
+                        received["decoded"]=decode_video(path)
+            jobs=rows(c,"""SELECT j.id,j.kind,j.state FROM job j WHERE
+                       j.id=ANY(CAST(:ids AS uuid[])) OR j.input->>'project'=:pid""",
+                       ids=[record[k]["job"] for k in ("first","second")],pid=record["project"])
+            require(Counter(r["kind"] for r in jobs if r["state"]=="succeeded")
+                    ==Counter(index=2,production=1),"两版索引与制作任务")
+    finally:
+        engine.dispose()
+    record.update(synthetic=True,verified_jobs=[str(r["id"]) for r in jobs])
+    (PROOF/"verified-handout.json").write_text(json.dumps(record,indent=2,ensure_ascii=False)+"\n",encoding="utf8")
+    print("通过 · 两版讲义、五渠道、全部文件与音视频字幕轨")
+
+
 if __name__=="__main__":
-    run()
+    import argparse
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--handout",action="store_true")
+    if p.parse_args().handout:handout()
+    else:run()

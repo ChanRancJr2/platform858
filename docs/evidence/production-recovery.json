@@ -1,0 +1,50 @@
+{
+  "synthetic": true,
+  "cloud_calls": 0,
+  "lease_advanced": true,
+  "exit_code": 73,
+  "before": {
+    "job": "b2244e80-8a3c-4e08-bce0-5460345955aa",
+    "attempt": 1,
+    "state": "running",
+    "channels": {
+      "bili": "0a7b8160331334d43de9998bec357e375142d8ee28a05462567464499b692049"
+    },
+    "editions": 1,
+    "calls": [
+      "54b94c95-f456-42e1-8cf0-2803cd332ead",
+      "90a67ec7-ab9b-4825-a564-12a023e80432",
+      "ad97550b-9cd3-46f9-9358-6d89dba272d4",
+      "e30c534c-cada-479a-8647-4b6e13ac2c88",
+      "ec766d9e-8fcd-44d5-b47c-a7e8a8e11ac2"
+    ],
+    "reused": []
+  },
+  "after": {
+    "job": "b2244e80-8a3c-4e08-bce0-5460345955aa",
+    "attempt": 2,
+    "state": "succeeded",
+    "channels": {
+      "bili": "0a7b8160331334d43de9998bec357e375142d8ee28a05462567464499b692049",
+      "douyin": "1d2e4f1c48176faa96f16f256ebeb370779f42a8e56f71bf01f425686892cf9e",
+      "red": "66d2b02d245d73993e37001c5dde45f8909a88ea00c23a6d8beb5f4721ba149f",
+      "wechat": "81357c4ef6c0ab6ea40966209c072c13a5606fbfb5d1e076377224b9cf6d2258",
+      "zhihu": "2d7997a5cfa70d44ffb026445f03bc3f84b2f560247668b813ee04991e5de5c5"
+    },
+    "editions": 5,
+    "calls": [
+      "54b94c95-f456-42e1-8cf0-2803cd332ead",
+      "90a67ec7-ab9b-4825-a564-12a023e80432",
+      "ad97550b-9cd3-46f9-9358-6d89dba272d4",
+      "e30c534c-cada-479a-8647-4b6e13ac2c88",
+      "ec766d9e-8fcd-44d5-b47c-a7e8a8e11ac2"
+    ],
+    "reused": [
+      "取材",
+      "制作.douyin",
+      "制作.red",
+      "制作.wechat",
+      "制作.zhihu"
+    ]
+  }
+}

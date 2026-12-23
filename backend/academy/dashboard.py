@@ -38,7 +38,12 @@ def productions(c,user):
     for work in works:work["traffic"]=by_id.get(work["id"])
     for p in projects:
         p["works"]=sorted([w for w in works if w["project_id"]==p["id"]],key=lambda w:list(content.CHANNELS).index(w["channel"]))
-    return dict(topics=content.options(c,traffic),projects=projects,channels=content.CHANNELS)
+    handouts=rows(c,"""SELECT id,topic,name,location,revision FROM source s
+        WHERE kind='note' AND active AND 'content'=ANY(permitted) AND cohort=:year AND course='858'
+        AND attributes->>'imported'='true' AND topic=ANY(:topics)
+        AND EXISTS (SELECT 1 FROM chunk WHERE source_id=s.id AND embedding IS NOT NULL)
+        ORDER BY name,revision DESC,id""",year=YEAR,topics=list(TOPICS))
+    return dict(topics=content.options(c,traffic),projects=projects,channels=content.CHANNELS,handouts=handouts)
 
 
 def admissions(c,user):

@@ -11,6 +11,8 @@ from academy.settings import Settings
 
 
 def test_route():
+    assert sales.concern("基础班多少钱")=="预算"
+    assert sales.concern("我基础薄弱")=="基础薄弱"
     facts=sales.extract({},[{"content":"我在职，想知道价格，预算一千二百元"}])
     assert facts["budget"]==1200 and sales.decide(facts)=="compare"
     other=sales.extract(facts,[{"content":"能听懂但不会做"}])

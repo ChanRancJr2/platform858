@@ -8,7 +8,15 @@ function Brief({data,close}:{data:Row;close:()=>void}){
  const {act,pending,track}=useAction()
  const [brief,setBrief]=useState<Row>({...data.topics[0],mode:'recording'})
  const change=(field:string,v:string)=>setBrief(b=>({...b,[field]:v}))
- const start=()=>act(()=>api("/content/projects",{key:key(),topic:brief.topic,headline:brief.headline,audience:brief.audience,aim:brief.aim,mode:brief.mode}),r=>{
+ const handouts:Row[]=data.handouts.filter((s:Row)=>s.topic===brief.topic)
+ const choose=(id:string)=>setBrief(b=>{
+   const source=handouts.find(s=>s.id===id)
+   const original=data.topics.find((s:Row)=>s.topic===b.topic).headline
+   const auto=handouts.find(s=>s.id===b.source_id)?.name.slice(0,45)||original
+   const headline=b.headline===auto?(source?.name.slice(0,45)||original):b.headline
+   return {...b,source_id:id,mode:id?'slides':'recording',headline}
+ })
+ const start=()=>act(()=>api("/content/projects",{key:key(),topic:brief.topic,headline:brief.headline,audience:brief.audience,aim:brief.aim,mode:brief.mode,source_id:brief.source_id||undefined}),r=>{
    close();go('content',r.project);notice("已提交制作，可在后台继续处理")
    void act(()=>track(r.job),undefined,'五个渠道的作品已生成')
  })
@@ -17,12 +25,17 @@ function Brief({data,close}:{data:Row;close:()=>void}){
    <div className="grid3 brief-options">{data.topics.map((v:Row)=><button type="button" key={v.topic} aria-pressed={brief.topic===v.topic} onClick={()=>setBrief({...v,mode:brief.mode})}>
     <b>{v.headline}</b><span>{v.stage} · {v.concern}</span></button>)}</div>
    <p className="note">{brief.reason}</p>
+   <label>制作讲义<select value={brief.source_id||''} onChange={e=>choose(e.target.value)}>
+    <option value="">配套讲义和录播</option>
+    {handouts.map(s=><option key={s.id} value={s.id}>{s.name} · 第 {s.revision} 版 · {s.location}</option>)}
+   </select></label>
+   <small>{brief.source_id?'将引用所选版本，横竖版视频均用本机配音。':'在数据中心添加同主题的课程讲义，索引完成后即可在这里选择。'}</small>
    <label>内容标题<input required maxLength={45} value={brief.headline} onChange={e=>change('headline',e.target.value)}/></label>
    <div className="grid2">
     <label>目标读者<input required maxLength={45} value={brief.audience} onChange={e=>change('audience',e.target.value)}/></label>
     <label>期望行动<input required maxLength={48} value={brief.aim} onChange={e=>change('aim',e.target.value)}/></label>
    </div>
-   <label>视频来源<select value={brief.mode} onChange={e=>change("mode",e.target.value)}><option value="recording">横版剪辑录播，竖版使用图卡配音</option><option value="slides">两种视频均用讲义图卡和本机配音</option></select></label>
+   <label>视频来源<select disabled={!!brief.source_id} value={brief.mode} onChange={e=>change("mode",e.target.value)}><option value="recording">横版剪辑录播，竖版使用图卡配音</option><option value="slides">两种视频均用讲义图卡和本机配音</option></select></label>
    <div className="between wrap"><small>包含三篇图文、两条视频。使用本机资料编排。</small><Submit waiting={pending}>开始制作 <ArrowRight size={16}/></Submit></div>
   </form></Modal>
 }
@@ -86,7 +99,7 @@ function Preview({selected,openTask}:{selected:Row;openTask:(id:string)=>void}){
      {!prev&&<button className="small" onClick={()=>openEdit('card')}><PencilLine size={14}/>改单张</button>}</div></div>
    <div className="thumbs">{images.map((v:Row,i:number)=><button key={v.url} aria-label={'图卡 '+(i+1)} aria-pressed={i===card} onClick={()=>setCard(i)}><img alt="" src={v.url}/><span>{i+1}</span></button>)}</div>
    <div className="stack caption"><b>{w.storyboard[card].title}</b><p>{w.storyboard[card].text}</p></div>
-   <div className="row wrap"><small>引用资料</small>{w.evidence.map((e:Row)=><Pill key={e.location}>{e.location}</Pill>)}</div>
+   <div className="row wrap"><small>引用资料</small>{w.evidence.map((e:Row)=><Pill key={e.kind+e.location}>{e.location} · 第 {e.revision} 版</Pill>)}</div>
   </div>
   {edit&&<Modal title={edit==='card'?'修改第 '+(card+1)+' 张图卡':'修改标题和正文'} onClose={()=>setEdit(undefined)}>
    <form className="pad stack" onSubmit={e=>{e.preventDefault();void save()}}>

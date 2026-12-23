@@ -2,7 +2,7 @@
   "version": "2.95.11",
   "samples": [
     {
-      "trace": "e792baab-f89c-4644-a309-41351302e827",
+      "trace": "1e19af54-6d55-49da-9dc6-023a6d7a56e8",
       "kind": "diagnosis",
       "stages": 5,
       "spans": [
@@ -16,7 +16,7 @@
       "generations": 1
     },
     {
-      "trace": "2fe089ee-12e0-45f5-8bad-72793063fafc",
+      "trace": "6e587d64-6f71-4103-8566-4f56a5c93b95",
       "kind": "edit",
       "stages": 5,
       "spans": [
@@ -30,7 +30,7 @@
       "generations": 0
     },
     {
-      "trace": "b7bf1fc1-73a2-4551-b15f-eaa65a872937",
+      "trace": "044d5a26-f921-4e6d-92ad-bb45c87f2e26",
       "kind": "index",
       "stages": 5,
       "spans": [
@@ -44,21 +44,22 @@
       "generations": 0
     },
     {
-      "trace": "d569fd89-4e39-47d3-bd30-9106d67d1158",
+      "trace": "969110b5-e5c9-4b3a-b08f-f7f391198230",
       "kind": "ingest",
-      "stages": 5,
+      "stages": 6,
       "spans": [
         "受理",
         "领取",
         "校验输入",
         "运行 Prefect 导入任务",
+        "按备考阶段聚合相似咨询",
         "完成"
       ],
       "tool_calls": 0,
       "generations": 0
     },
     {
-      "trace": "4f19a90b-9cae-4a1b-b2ca-44b236536df7",
+      "trace": "5e035a8c-e578-4218-b98c-528ab044a9b4",
       "kind": "production",
       "stages": 24,
       "spans": [
@@ -92,7 +93,7 @@
       "generations": 5
     },
     {
-      "trace": "8149fca3-567f-45df-8ff9-c5e73cff6e9b",
+      "trace": "84f7ab65-6ad0-479f-a652-8d14e99d8363",
       "kind": "recognize",
       "stages": 5,
       "spans": [
@@ -106,7 +107,7 @@
       "generations": 0
     },
     {
-      "trace": "f6b0bcc8-0fed-4044-8968-65cd784960f8",
+      "trace": "b75b44cb-7f97-4ab1-95dc-cb30a52fb6e1",
       "kind": "reply",
       "stages": 5,
       "spans": [
@@ -121,7 +122,7 @@
       "generations": 1
     },
     {
-      "trace": "527731d8-fd0a-49cd-a087-9af3b841b022",
+      "trace": "7a50811d-f4df-4524-8883-843b64c1316b",
       "kind": "review",
       "stages": 5,
       "spans": [
@@ -132,10 +133,10 @@
         "完成"
       ],
       "tool_calls": 0,
-      "generations": 1
+      "generations": 4
     },
     {
-      "trace": "ed1ef08c-a127-49e0-8c1f-ebc65ed11d5d",
+      "trace": "904a1558-b399-4bd6-8a2b-d7a139d5eb63",
       "kind": "search",
       "stages": 6,
       "spans": [
@@ -151,16 +152,6 @@
     }
   ],
   "models": [
-    {
-      "model": "Qwen2.5-0.5B-Instruct · 本机",
-      "operation": "assess-sample-number-3-v1-0",
-      "usage": {
-        "unit": "TOKENS",
-        "input": 232,
-        "output": 1,
-        "total": 233
-      }
-    },
     {
       "model": "Qwen2.5-0.5B-Instruct · 本机",
       "operation": "diagnosis",
@@ -180,37 +171,47 @@
         "output": 1,
         "total": 267
       }
+    },
+    {
+      "model": "Qwen2.5-0.5B-Instruct · 本机",
+      "operation": "assess-sample-proof-3-v1-1",
+      "usage": {
+        "unit": "TOKENS",
+        "input": 244,
+        "output": 1,
+        "total": 245
+      }
     }
   ],
   "usage": [
     {
       "module": "admissions",
-      "calls": 49,
-      "tokens": 14460,
+      "calls": 53,
+      "tokens": 16034,
       "micro_yuan": "4302"
     },
     {
       "module": "assessment",
-      "calls": 28,
-      "tokens": 10365,
+      "calls": 32,
+      "tokens": 11363,
       "micro_yuan": "3809"
     },
     {
       "module": "content",
-      "calls": 29,
-      "tokens": 11140,
+      "calls": 39,
+      "tokens": 12044,
       "micro_yuan": "8616"
     },
     {
       "module": "platform",
-      "calls": 70,
-      "tokens": 8098,
+      "calls": 71,
+      "tokens": 8241,
       "micro_yuan": "1376"
     },
     {
       "module": "tutor",
-      "calls": 5,
-      "tokens": 2053,
+      "calls": 6,
+      "tokens": 2356,
       "micro_yuan": "735"
     }
   ]
