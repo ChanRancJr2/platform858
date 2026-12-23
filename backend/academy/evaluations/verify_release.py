@@ -219,6 +219,10 @@ def journey(name,record):
     verify(d["synthetic"] and d["channel"]=="模拟企业微信" and d["cloud_calls"]==0 and d["metrics"]==11
            and d["browser_steps"]==STEPS and len(d["screenshots"])==16,name+" 端到端步骤")
     if name=="desktop-journey":
+        replay=load("replay-check")
+        verify(replay["scenario"]==d["scenario"] and replay["frames"]==d["screenshots"]
+               and replay["offline"] and replay["keyboard"] and replay["zoom"] and not replay["errors"]
+               and len(set(replay["widths"]))==5 and len(replay["html_sha256"])==64,"离线回放与浏览器记录")
         for shot in ("publish","sales","snapshot","metrics","review","evidence-path"):
             image=EVIDENCE/"images"/(shot+".png")
             verify(sha256(image.read_bytes()).hexdigest()==d["screenshots"][shot],shot+" 截图摘要")

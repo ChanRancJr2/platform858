@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>858 · 六项目实测回放</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#142d43;background:#f4f7f8;--accent:#006e66;--line:#dce5e9}
+body{margin:0}button{cursor:pointer;color:inherit;font:inherit;border:0;background:none}button:focus-visible{outline:3px solid #00a399;outline-offset:2px}
+header{background:white;display:flex;align-items:center;border-bottom:1px solid var(--line);height:70px;padding:0 clamp(16px,3vw,64px);gap:14px}
+.logo{font-size:25px;font-weight:800;display:flex;align-items:center;gap:9px;letter-spacing:-1px}
+.logo svg{width:36px;height:36px}header b{padding-left:15px;border-left:1px solid var(--line);font-size:16px}
+.tag{color:var(--accent);background:#e6f5f0;font-size:12px;padding:6px 11px;border-radius:5px;white-space:nowrap;margin-left:auto}
+main{display:grid;grid-template-columns:252px minmax(0,1fr);gap:clamp(18px,2.8vw,54px);max-width:1770px;margin:auto;padding:24px clamp(16px,3vw,64px) 20px}
+nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;max-height:calc(100vh - 126px);padding:3px}
+nav button{display:flex;align-items:center;gap:12px;font-weight:500;font-size:14px;text-align:left;padding:10px 12px;border-radius:7px;transition:background .12s}
+nav button span{font:13px ui-monospace,monospace;color:#768896;letter-spacing:.025em}
+nav button[aria-current=true]{background:#d7eee8;color:#075f57;font-weight:700}nav button[aria-current=true] span{color:var(--accent)}
+nav button:not([aria-current=true]):hover{background:#e6edef}
+section{min-width:0}small{font-size:12px;color:#5c7284}.overline{font-size:13px;color:var(--accent);font-weight:700}
+.intro{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-size:clamp(22px,2.05vw,36px);margin:6px 0 0;line-height:1.35;letter-spacing:-.02em}
+p{margin:10px 0 16px;color:#466070;font-size:15px;line-height:1.7;text-wrap:pretty}
+#enlarge{display:block;width:100%;border:1px solid #cdd9df;background:white;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 8px 27px #1e4d630b;cursor:zoom-in;padding:0}
+#shot{display:block;width:100%;height:auto;max-height:calc(100svh - 315px);min-height:210px;object-fit:contain}
+footer{display:flex;align-items:center;gap:9px;margin-top:15px}
+footer button{border:1px solid var(--line);padding:9px 15px;font-size:14px;font-weight:600;border-radius:7px;background:white;white-space:nowrap}
+footer button:disabled{opacity:.5;cursor:default}
+#next{background:var(--accent);border-color:var(--accent);color:white}
+#number{font:600 14px ui-monospace,monospace;white-space:nowrap}progress{accent-color:var(--accent);flex:1;min-width:0;max-width:230px;height:6px;margin-right:auto}
+dialog{padding:0;border:0;border-radius:10px;width:max-content;max-width:97vw;max-height:96vh;cursor:zoom-out}dialog::backdrop{background:#102536de}dialog img{display:block;width:1520px}dialog button{position:fixed;top:12px;right:24px;border:1px solid #dde6ea;background:white;font-size:14px;border-radius:6px;padding:8px 13px}
+@media(max-width:940px){
+main{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:15px}nav{flex-direction:row;white-space:nowrap;overflow:auto;scrollbar-width:thin;max-height:none;padding-bottom:6px}
+header{height:60px;gap:10px}header b{font-size:14px;padding-left:10px}.logo{font-size:20px;gap:6px}.logo svg{width:30px;height:30px}
+#shot{max-height:none;min-height:0}.intro small{display:none}p{font-size:14px}footer{flex-wrap:wrap}footer button{font-size:13px;padding:8px 12px}dialog img{width:1200px}
+}
+@media(max-width:480px){.tag{font-size:11px;padding:5px 7px}.logo svg{display:none}header b{font-size:13px}nav button{font-size:13px}footer button{padding:7px 10px}#number{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="12" fill="#006e66"/><path d="M5 19H11L14 11L19 26L23 9L26 19H31" fill="none" stroke="white" stroke-width="2.5" stroke-linejoin="round"/></svg>858</div>
+  <b>六项目实测回放</b><span class="tag">离线 · 模拟业务</span>
+</header>
+<main>
+<nav aria-label="实测步骤"></nav>
+<section>
+ <div class="intro"><div aria-live="polite"><div class="overline"></div><h1></h1></div><small>点击截图放大　← → 切换</small></div>
+ <p></p>
+ <button type="button" id="enlarge" aria-label="放大实测截图"><img id="shot" width="1520" height="990" alt=""></button>
+ <footer><span id="number"></span><progress max="16" aria-label="浏览进度"></progress><button id="previous" type="button">← 上一步</button><button id="next" type="button">下一步 →</button></footer>
+</section>
+</main>
+<dialog aria-label="原尺寸截图"><img id="full" alt=""><button type="button">关闭 ×</button></dialog>
+<script>
+const frames=/*frames*/;
+const $=s=>document.querySelector(s);
+const names={"01":"内容运营","02":"招生顾问","03":"数据中心","04":"模型平台","05":"组卷与评阅","06":"AI 私教"};
+const sequence=i=>String(i+1).padStart(2,"0");
+let n=0;
+const buttons=frames.map((frame,i)=>{
+ const a=document.createElement('button'),label=document.createElement('span');
+ label.textContent=sequence(i);
+ a.append(label,document.createTextNode(frame[2]));
+ a.onclick=()=>show(i);
+ $('nav').append(a);
+ return a;
+});
+function show(i){
+ if(i<0||i>=frames.length)return;
+ n=i;
+ const [,area,title,body,src]=frames[i];
+ $('h1').textContent=title;$('p').textContent=body;
+ $('.overline').textContent=names[area]?area+'　'+names[area]:'教学工作台';
+ $('#shot').src=src;$('#shot').alt=title+' · 实测截图';
+ $('#number').textContent=sequence(i)+' / '+frames.length;
+ $('progress').value=i+1;
+ $('#previous').disabled=i===0;$('#next').disabled=i===frames.length-1;
+ buttons.forEach((b,j)=>b.setAttribute('aria-current',String(i===j)));
+ buttons[i].scrollIntoView({block:'nearest',inline:'nearest'});
+}
+$('#previous').onclick=()=>show(n-1);$('#next').onclick=()=>show(n+1);
+$('#enlarge').onclick=()=>{
+ $('#full').src=frames[n][4];$('#full').alt=frames[n][2];
+ $('dialog').showModal();$('dialog').scrollTo(0,0);
+};
+$('dialog').onclick=()=>$('dialog').close();
+document.onkeydown=e=>{
+ if($('dialog').open)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault();show(n+(e.key==='ArrowLeft'?-1:1));
+ }
+};
+show(0);
+</script>
+</body>
+</html>

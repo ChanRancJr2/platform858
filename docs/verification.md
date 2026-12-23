@@ -13,7 +13,7 @@
 | [独立入口](evidence/entrances.json) | 6 | — | — | 新浏览器上下文分别打开，核对使用说明，私教体验二次进入复用同一计划 |
 | [桌面与窄屏](evidence/screens.json) | 35 | — | — | 总览加六个入口，宽度 1440、1024、768、390、320 像素 |
 
-双击 [Verify-858.cmd](../Verify-858.cmd) 离线复算。它读取仓库保存的记录，不联网、不启动 Docker，也不会重复下单、生成或训练。要重新执行浏览器操作或检查当前数据库，使用本页后面的命令。每次实跑都会产生独立的时间、任务号与内容摘要。
+双击 [Verify-858.cmd](../Verify-858.cmd) 离线复算。它读取仓库保存的记录，核对[离线回放的 16 张截图指纹](evidence/replay-check.json)，不联网、不启动 Docker，也不会重复下单、生成或训练。要重新执行浏览器操作或检查当前数据库，使用本页后面的命令。每次实跑都会产生独立的时间、任务号与内容摘要。
 
 ## 34 项工作与证据
 
@@ -94,6 +94,7 @@
 | 后端回归 | 工作台启动后运行 `.\.local\engine\Scripts\python.exe -X utf8 scripts\check_backend.py`，结果保存在 `.local/resume/proof/tests.json`。临时数据库用随机名称，部分用例使用回滚事务。 |
 | 浏览器 | 进入 `web` 后运行 `npm run test:journey`。独立入口用 `npm run test:entrances`，不同宽度用 `npm test`。按功能选择 `npm run test:handout`、`npm run test:supplement` 或 `npm run test:feedback`。 |
 | 跨层核对 | 在 `backend` 下运行 `..\.local\engine\Scripts\python.exe -X utf8 -m academy.evaluations.verify_desktop`。追加 `--handout` 单独核验讲义版号、全部下载文件和配音视频。运行前先执行相应的浏览器命令。 |
+| 离线回放 | 在完成一次完整浏览器实跑和跨层核对后，进入 `web` 并运行 `npm run replay`。只打包经摘要比对的 16 张合成流程截图。断网检查显示、缩放、键盘和 5 种窗口宽度。生成的 `.local/resume/proof/858-replay.html` 可独立打开。 |
 | 中断恢复 | 同一解释器运行 `-m academy.evaluations.recovery`、`-m academy.evaluations.production_recovery`、`-m academy.evaluations.dialogue_recovery` 或 `-m academy.evaluations.reconnect`。各实验会创建自己的测试记录。建议在独立副本运行，避免覆盖存档。 |
 | 两个模拟整点 | 在 `backend` 下运行 `..\.local\flow\Scripts\python.exe -X utf8 -m academy.data_flow --verify-hourly`。生成两个相邻的计划时刻，实际执行两次导入后退出，不注册常驻任务。 |
 | 模型结构与训练 | 在根目录用 `.\.local\inference\Scripts\python.exe` 分别运行 `inference\attention_probe.py`、`inference\lora.py --epochs 3`、`inference\replay_adapter.py`。训练会更新本地实验目录，重载时需要对应权重。 |

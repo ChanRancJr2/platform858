@@ -10,7 +10,8 @@
     "test:entrances": "node tests/entrances.mjs",
     "test:handout": "node tests/imported.mjs",
     "test:supplement": "node tests/supplement.mjs",
-    "test:feedback": "node tests/feedback.mjs"
+    "test:feedback": "node tests/feedback.mjs",
+    "replay": "node tests/replay.mjs --check"
   },
   "dependencies": {
     "katex": "^0.19.1",
