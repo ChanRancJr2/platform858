@@ -164,6 +164,23 @@ def prompt_for(q,level,last):
     return "先列式 "+q["answer"]["step"]+"，再独立计算并补全单位。"
 
 
+def feedback(c,actor,uid,seq,comment):
+    p=require(c,uid,lock=True)
+    if p["state"] not in ("teacher","revisit"):raise jobs.Conflict("当前无需教师跟进")
+    counter=row(c,"SELECT count(*) AS n FROM attempt WHERE practice_id=:p",p=uid)
+    if counter["n"]!=seq:raise jobs.Conflict("请先刷新学习进度")
+    q=questions(c,p)[0]
+    fresh=assessment.unseen(c,p["person"],q["topic"],q["kind"],[q["family"]],preferred=q["difficulty"])
+    if not fresh:raise jobs.Conflict("本组未见题已用完，请先补充题库")
+    c.execute(text("""INSERT INTO attempt(practice_id,seq,phase,question_id,hint,message,independent)
+            VALUES(:id,:s,'teacher',:q,0,:message,false)"""),
+            dict(id=uid,s=seq+1,q=p["question_id"],message=comment))
+    c.execute(text("""UPDATE practice SET followup_id=:q,state='followup',retest_id=NULL WHERE id=:p"""),
+              dict(q=fresh["id"],p=uid))
+    audit(c,actor,"tutor","teacher.feedback",uid,seq=seq+1)
+    return dict(state="followup",seq=seq+1)
+
+
 class Dialog(TypedDict,total=False):
     level:int
     message:str
@@ -184,7 +201,7 @@ def interact(c,actor,uid,seq,action,draft="",person=None):
     if action=="hint" and phase=="retest":raise jobs.Conflict("独立复测不能提示，请作答或交老师")
     history=rows(c,"SELECT * FROM attempt WHERE practice_id=:p ORDER BY seq",p=uid)
     if seq!=len(history):raise jobs.Conflict("练习进度已变化，请刷新后继续")
-    previous=[a for a in history if a["phase"]==phase]
+    previous=[a for a in history if a["phase"]==phase and a["question_id"]==p[phase+"_id"]]
     q=next(q for q in questions(c,p) if q["id"]==p[phase+"_id"])
     level=max((a["hint"] for a in previous),default=0)
     last=next((a for a in reversed(previous) if a["draft"]),None)

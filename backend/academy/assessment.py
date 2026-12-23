@@ -292,4 +292,6 @@ def unseen(c,person,topic,kind,excluded,*,preferred=None):
              WHERE :p=ANY(p.roster))
          AND q.family NOT IN (SELECT used.family FROM practice r JOIN question used
            ON used.id IN (r.question_id,r.followup_id,r.retest_id) WHERE r.person=:p)
+         AND q.family NOT IN (SELECT used.family FROM attempt t JOIN practice r ON t.practice_id=r.id
+           JOIN question used ON used.id=t.question_id WHERE r.person=:p)
        ORDER BY abs(q.difficulty-:d),q.id LIMIT 1""",topic=topic,kind=kind,excluded=excluded,p=person,d=preferred or 1)

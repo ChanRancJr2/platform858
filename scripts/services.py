@@ -29,11 +29,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("up", "stop", "status", "pull"))
     parser.add_argument("--search", action="store_true")
+    parser.add_argument("--trace", action="store_true")
     args = parser.parse_args()
     config = setup() if args.command in {"up","pull"} else Settings.read()
     command = ["docker", "compose", "--project-name", config.stack, "-f", str(ROOT / "deploy" / "compose.yaml")]
     if args.search or args.command in {"status", "stop"}:
         command += ["--profile","search"]
+    if args.trace or args.command in {"status","stop"}:
+        command += ["--profile","trace"]
     action = {"up": ["up", "-d", "--wait", "--wait-timeout", "240"],
               "stop": ["stop"], "status": ["ps"], "pull": ["pull", "search"]}[args.command]
     return subprocess.call(command + action, env=config.compose(), cwd=ROOT)

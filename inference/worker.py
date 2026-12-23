@@ -71,8 +71,34 @@ def recognize(path):
     return {"text":"\n".join(x[1] for x in lines or []),"model":"RapidOCR","device":"cpu"}
 
 
+def communicate(req):
+    import torch
+    from transformers import AutoTokenizer, AutoModelForCausalLM
+    if "local-chat" not in models:
+        device="cuda" if torch.cuda.is_available() and os.getenv("ACADEMY_CPU")!="1" else "cpu"
+        torch.set_num_threads(3)
+        token=AutoTokenizer.from_pretrained(HOME/"qwen",local_files_only=True)
+        model=AutoModelForCausalLM.from_pretrained(HOME/"qwen",local_files_only=True,
+                    dtype=torch.float16 if device=="cuda" else torch.float32,use_safetensors=True)
+        models["local-chat"]=(token,model.to(device).eval(),device)
+    token,model,device=models["local-chat"]
+    prompt=token.apply_chat_template(req["messages"],tokenize=False,add_generation_prompt=True)
+    batch=token(prompt,return_tensors="pt").to(device)
+    length=batch.input_ids.shape[1]
+    if length>3072:raise ValueError("input too long")
+    with torch.inference_mode():
+        y=model.generate(**batch,do_sample=False,max_new_tokens=min(384,req.get("max_tokens",128)),
+                         repetition_penalty=1.08,pad_token_id=token.eos_token_id)
+    selected=y[0,length:]
+    return {"text":token.decode(selected,skip_special_tokens=True),"device":device,"model":"Qwen2.5-0.5B-Instruct",
+            "usage":{"prompt_tokens":length,"completion_tokens":len(selected)},
+            "token_example":token.convert_ids_to_tokens(batch.input_ids[0,:6]),"layers":model.config.num_hidden_layers,
+            "attention_heads":model.config.num_attention_heads,"kv_heads":model.config.num_key_value_heads}
+
+
 def handle(req):
     name=req["name"]
+    if name=="local-chat":return communicate(req)
     if name in ("encoder","reranker"):
         return score(name,req["entries"])
     if name in ("asr","ocr"):

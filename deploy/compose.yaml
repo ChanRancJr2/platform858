@@ -55,7 +55,55 @@ services:
       timeout: 6s
       retries: 40
 
+  trace-db:
+    image: postgres:17.11-alpine
+    profiles: ["trace"]
+    restart: "no"
+    environment:
+      POSTGRES_USER: trace
+      POSTGRES_PASSWORD: ${TRACE_DB_PASS:?run services.py}
+      POSTGRES_DB: observations
+    volumes:
+      - trace-store:/var/lib/postgresql/data
+    networks: ["monitoring"]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "trace", "-d", "observations"]
+      interval: 4s
+      timeout: 3s
+      retries: 32
+  langfuse:
+    image: langfuse/langfuse:2@sha256:85c278dcab96c15db94191a5c1664f85aba2d7fb6771a00e99681c902c4b7015
+    profiles: ["trace"]
+    restart: "no"
+    ports:
+      - "127.0.0.1:${ACADEMY_TRACE_PORT}:3000"
+    depends_on:
+      trace-db:
+        condition: service_healthy
+    mem_limit: 1100m
+    networks: ["monitoring"]
+    environment:
+      DATABASE_URL: postgresql://trace:${TRACE_DB_PASS}@trace-db:5432/observations
+      NEXTAUTH_URL: http://127.0.0.1:${ACADEMY_TRACE_PORT}
+      NEXTAUTH_SECRET: ${TRACE_LOGIN}
+      ENCRYPTION_KEY: ${TRACE_ENCRYPTION}
+      SALT: ${TRACE_SALT}
+      TELEMETRY_ENABLED: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: signals858
+      LANGFUSE_INIT_ORG_NAME: Signals858
+      LANGFUSE_INIT_PROJECT_ID: academy858
+      LANGFUSE_INIT_PROJECT_NAME: Academy858
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${TRACE_PK}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${TRACE_SK}
+
+networks:
+  monitoring:
+    driver: bridge
 volumes:
   academy-db:
   academy-cache:
   academy-search:
+  trace-store:

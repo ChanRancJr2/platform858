@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hmac
 import json
 import os
 from pathlib import Path
@@ -50,7 +51,21 @@ class Settings:
     def search(self):
         return f"http://{LOOPBACK}:{self.search_port}"
 
+    @property
+    def trace(self):
+        return f"http://{LOOPBACK}:{self.trace_port}"
+
+    def local_secret(self,purpose):
+        return hmac.digest(self.signing_secret.encode("ascii"),("858/"+purpose).encode("ascii"),"sha256").hex()
+
+    @property
+    def trace_keys(self):
+        return ("pk-lf-"+self.local_secret("trace/public")[:32],"sk-lf-"+self.local_secret("trace/private")[:32])
+
     def compose(self):
         return {**os.environ, "ACADEMY_PASSWORD": self.password, "ACADEMY_SECRET": self.signing_secret,
+                "TRACE_DB_PASS": self.local_secret("trace/db"),"TRACE_LOGIN":self.local_secret("trace/auth"),
+                "TRACE_SALT":self.local_secret("trace/salt"),"TRACE_ENCRYPTION":self.local_secret("trace/encryption"),
+                "TRACE_PK":self.trace_keys[0],"TRACE_SK":self.trace_keys[1],
                 "ACADEMY_DB_PORT": str(self.db_port), "ACADEMY_REDIS_PORT": str(self.redis_port),
                 "ACADEMY_ES_PORT": str(self.search_port), "ACADEMY_TRACE_PORT": str(self.trace_port)}

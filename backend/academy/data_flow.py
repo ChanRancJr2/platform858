@@ -7,7 +7,9 @@ from .settings import Settings, LOCAL
 
 for key in ("PREFECT_API_URL","PREFECT_API_KEY","PREFECT_PROFILE"):
     os.environ.pop(key,None)
-os.environ.update(PREFECT_HOME=str(LOCAL/"resume"/"prefect"),PREFECT_SERVER_ANALYTICS_ENABLED="false",
+home=LOCAL/"resume"/"prefect-desktop"
+home.mkdir(exist_ok=True,parents=True)
+os.environ.update(PREFECT_HOME=str(home),PREFECT_SERVER_ANALYTICS_ENABLED="false",
                   PREFECT_LOGGING_LEVEL="WARNING",
                   PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS="90")
 
